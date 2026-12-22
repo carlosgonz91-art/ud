@@ -95,7 +95,7 @@ function gigWeeks(csv){
   jobs[p[5]||('t'+ts)]={ts,amt,app:p[3]||''};
  }
  const weeks={};
- for(const j of Object.values(jobs)){const k=ymd(weekStart(new Date(j.ts)));const w=weeks[k]||(weeks[k]={total:0,jobs:0,apps:{}});w.total=Math.round((w.total+j.amt)*100)/100;w.jobs++;w.apps[j.app]=Math.round(((w.apps[j.app]||0)+j.amt)*100)/100}
+ for(const j of Object.values(jobs)){const k=ymd(weekStart(new Date(j.ts)));const w=weeks[k]||(weeks[k]={total:0,jobs:0,apps:{},days:[0,0,0,0,0,0,0]});const dw=new Date(j.ts).getDay();w.days[dw]=Math.round((w.days[dw]+j.amt)*100)/100;w.total=Math.round((w.total+j.amt)*100)/100;w.jobs++;w.apps[j.app]=Math.round(((w.apps[j.app]||0)+j.amt)*100)/100}
  return weeks;
 }
 const api={gigWeeks,pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};

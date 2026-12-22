@@ -1,7 +1,7 @@
 /* Unemployed & Dangerous app */
 (function(){
 'use strict';
-const VERSION='1.2.0';
+const VERSION='1.3.0';
 const U=window.UD,$=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nice=d=>d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -77,14 +77,16 @@ function renderAlert(){
 }
 function renderHome(){
  const wk=wkKey(),earned=earnedOf(wk),b=U.benefit(S.cfg.wba,earned),gw=S.gig.weeks[wk];
- const we=U.weekStart(new Date());const end=new Date(we);end.setDate(end.getDate()+6);
- $('earnWeek').textContent=short(we)+'–'+short(end);
- if(document.activeElement!==$('earnHome'))$('earnHome').value=S.earn[wk]||'';
- $('gigLine').innerHTML=S.gig.id?`<b>${money(gw?gw.total:0)}</b> from Gig Driver Assist${gw?' · '+gw.jobs+' job'+(gw.jobs>1?'s':''):''}<span class="mute"> · as of ${esc(S.gig.mod?new Date(S.gig.mod).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}):'—')}</span>`:(S.gig.err?`<span class="mute">${esc(S.gig.err)}</span>`:'<span class="mute">Connect Google to pull pay from Gig Driver Assist.</span>');
- $('earnLeft').textContent=b.over?(b.zero?'No check this week':'Over by '+money(-b.left)):money(b.left)+' left';
- $('earnLeft').classList.toggle('over',b.over);
- $('earnBar').style.width=Math.min(100,b.free?earned/b.free*100:0)+'%';$('earnBar').style.background=b.over?'var(--err)':'var(--acc)';
- $('earnNote').textContent=b.over?(b.zero?`Over ${money(b.cap)}: TWC pays $0 this week.`:`Your check drops to ${money(b.pay)}. Limit is ${money(b.free)}.`):`Earn up to ${money(b.free)} this week and keep your full ${money(+S.cfg.wba)} check. Total so far ${money(earned)}.`;
+ const lim=b.free,leftAmt=lim-earned,low=leftAmt<=lim*0.25;
+ $('smLeft').textContent=leftAmt>=0?money(leftAmt):money(-leftAmt);$('smLeftLbl').textContent=leftAmt>=0?'left':'over';
+ $('smLeft').parentNode.classList.toggle('low',low);
+ $('smEarned').textContent=money(Math.round(earned));$('smLimit').textContent='/ '+money(Math.round(lim));
+ const N=34,n=lim?Math.min(N,Math.round(earned/lim*N)):0;
+ $('smDash').innerHTML=Array.from({length:N},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');$('smDash').classList.toggle('low',low);
+ $('smDash').setAttribute('aria-label',Math.round(lim?earned/lim*100:0)+'% of the limit used');
+ const days=(gw&&gw.days)||[0,0,0,0,0,0,0],td=new Date().getDay(),top=Math.max(lim,...days);
+ $('smDays').innerHTML=days.map((v,i)=>`<div><div class="col"><b class="${v?'v':''}" style="height:${v?Math.max(6,v/top*90):4}px" title="${esc(money(v))}"></b></div><span class="${i===td?'today':''}">${'SMTWTFS'[i]}</span></div>`).join('');
+ $('smFrom').textContent=S.gig.id?'From Gig Driver Assist · '+(S.gig.mod?new Date(S.gig.mod).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}):'not read yet'):(S.gig.err||'Connect Google to pull pay from Gig Driver Assist.');
  $('checked1').textContent=ago(S.lastCheck);
  const ms=mailsSorted().filter(m=>m.kind!=='other').slice(0,4);
  $('homeMail').innerHTML=ms.length?ms.map(mailRow).join(''):`<div class="empty">${S.tok?'No job emails yet.':'Connect Gmail in Settings to see job emails here.'}</div>`;
@@ -112,7 +114,7 @@ function renderLog(){
  $('payList').innerHTML=pays().map(p=>{const d=U.parseDay(p),n=U.daysBetween(today(),d),done=!!S.pay[p];return `<label class="chk ${done?'done':''}"><input type="checkbox" data-pay="${p}" ${done?'checked':''}><span style="flex:1">${esc(nice(d))}</span><span class="pill" style="background:${done?'var(--ok)':n===0?'var(--acc)':'var(--soft)'};color:${done||n===0?'#fff':'var(--ink)'}">${done?'Done':n===0?'Today':n>0?'in '+n+' days':'Past'}</span></label>`}).join('');
  const b0=U.benefit(S.cfg.wba,0);$('limitNote').textContent=`Limit ${money(b0.free)} a week to keep your full ${money(+S.cfg.wba)}. Change your weekly amount in Settings.`;
  const weeks=[...new Set([...Object.keys(S.earn),...Object.keys(S.gig.weeks)])].sort().reverse().slice(0,26);
- $('earnList').innerHTML=weeks.length?weeks.map(w=>{const e=earnedOf(w),b=U.benefit(S.cfg.wba,e),d=U.parseDay(w);return `<div class="row"><div class="t"><b>Week of ${esc(short(d))}</b><span class="mute">Earned ${money(e)}</span></div><b class="${b.over?'over':''}">${money(b.pay)} check</b></div>`}).join(''):'<div class="empty">Add this week’s earnings on Home.</div>';
+ $('earnList').innerHTML=weeks.length?weeks.map(w=>{const e=earnedOf(w),b=U.benefit(S.cfg.wba,e),d=U.parseDay(w);return `<div class="row"><div class="t"><b>Week of ${esc(short(d))}</b><span class="mute">Earned ${money(e)}</span></div><b class="${b.over?'over':''}">${money(b.pay)} check</b></div>`}).join(''):'<div class="empty">No gig pay yet.</div>';
 }
 function render(){
  ['home','email','jobs','log'].forEach(t=>$('v-'+t).classList.toggle('hid',t!==tab));
@@ -129,9 +131,7 @@ document.addEventListener('change',e=>{
  else if(t.dataset.pay){S.pay[t.dataset.pay]=t.checked;save();render()}
 });
 $('filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filt=b.dataset.f;renderEmail()}});
-function saveEarn(){const v=parseFloat($('earnHome').value);if(isNaN(v)||v<0){delete S.earn[wkKey()]}else S.earn[wkKey()]=Math.round(v*100)/100;save();$('earnHome').blur();render();toast('Saved')}
-$('earnHomeSave').addEventListener('click',saveEarn);
-$('earnHome').addEventListener('keydown',e=>{if(e.key==='Enter')saveEarn()});
+function saveEarn(){const v=parseFloat($('earnHome').value);if(isNaN(v)||v<0){delete S.earn[wkKey()]}else S.earn[wkKey()]=Math.round(v*100)/100;save();render();toast('Saved')}
 $('logForm').addEventListener('submit',e=>{e.preventDefault();const co=$('logCo').value.trim();if(!co)return;S.log.push({id:'l'+Date.now(),date:U.ymd(new Date()),co,what:'Applied online',src:'me'});$('logCo').value='';save();render();toast('Logged')});
 $('logList').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;S.log=S.log.filter(l=>l.id!==b.dataset.del);save();render()});
 $('jobList').addEventListener('click',e=>{const b=e.target.closest('[data-job]');if(b)jobSheet(S.jobs.find(j=>j.id===b.dataset.job))});

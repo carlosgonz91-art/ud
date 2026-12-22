@@ -81,6 +81,24 @@ nav button.on{color:var(--acc);font-weight:700}
 .field{display:block;margin:10px 0}
 .field span{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;z-index:30;display:none;max-width:90vw}
+.sm-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-top:2px}
+.sm-left{display:flex;align-items:baseline;gap:6px;color:var(--ink)}
+.sm-left .disp{font-size:40px;line-height:1.05}
+.sm-left span:last-child{font-size:15px;font-weight:700}
+.sm-left.low{color:var(--err)}
+.sm-right{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
+.sm-right .disp{font-size:26px;color:var(--int)}
+.sm-right span:last-child{font-size:15px;font-weight:700;color:var(--mute)}
+.dashes{display:flex;gap:3px;margin-top:14px}
+.dashes i{flex:1;height:3px;border-radius:2px;background:var(--line)}
+.dashes i.on{background:#ff8a00}.dashes.low i.on{background:var(--err)}
+.days{display:flex;gap:6px;margin-top:6px}
+.days div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+.days .col{width:100%;height:90px;display:flex;align-items:flex-end}
+.days .col b{display:block;width:100%;border-radius:6px;background:var(--soft);min-height:4px}
+.days .col b.v{background:var(--int)}
+.days span{font-size:12px;color:var(--mute);font-weight:500}
+.days span.today{color:var(--acc);font-weight:700}
 .empty{color:var(--mute);font-size:14px;padding:8px 0}
 .hid{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -110,13 +128,15 @@ nav button.on{color:var(--acc);font-weight:700}
  </div>
 
  <main id="v-home">
-  <section class="card">
-   <div class="ch"><h2>Side money this week</h2><span class="mute" id="earnWeek"></span></div>
-   <div id="gigLine" style="margin-top:8px;font-size:15px"></div>
-   <div class="form"><input class="inp" id="earnHome" type="number" inputmode="decimal" placeholder="Other earnings $" aria-label="Other earnings this week"><button class="btn" id="earnHomeSave">Save</button></div>
-   <div style="margin-top:10px"><b class="disp big" id="earnLeft"></b></div>
-   <div class="bar" style="background:var(--soft);height:10px"><i id="earnBar" style="width:0"></i></div>
-   <div class="mute" id="earnNote"></div>
+  <section class="card" id="sideCard">
+   <div class="mute" style="font-weight:600">Side money this week</div>
+   <div class="sm-top">
+    <div class="sm-left"><span class="disp" id="smLeft">$0</span><span id="smLeftLbl">left</span></div>
+    <div class="sm-right"><span class="disp" id="smEarned">$0</span><span id="smLimit">/ $151</span></div>
+   </div>
+   <div class="dashes" id="smDash" role="img"></div>
+   <div class="days" id="smDays"></div>
+   <div class="mute" id="smFrom" style="margin-top:8px;font-size:12px"></div>
   </section>
   <section class="card">
    <div class="ch"><h2>New from email</h2><span class="mute" id="checked1"></span></div>
