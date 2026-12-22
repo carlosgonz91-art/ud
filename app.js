@@ -1,7 +1,7 @@
 /* Unemployed & Dangerous app */
 (function(){
 'use strict';
-const VERSION='1.0.1';
+const VERSION='1.1.0';
 const U=window.UD,$=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nice=d=>d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -9,7 +9,7 @@ const short=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
 const money=n=>'$'+(Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
 const HOME=location.origin+location.pathname.replace(/index\.html$/,'');
 const KEY='ud-v1';
-const SCOPES='https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.file';
+const SCOPES='https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
 const QUERY='newer_than:90d -category:promotions -category:social (from:twc.state.tx.us OR from:twc.texas.gov OR workintexas OR geosolinc OR application OR applied OR applying OR interview OR offer OR candidate OR candidacy OR position OR hiring OR "thank you for your interest" OR "not selected" OR "no longer under consideration" OR unemployment OR recruiting OR careers OR workday OR myworkday OR icims OR paradox OR hirevue OR taleo)';
 
 const TASKS=[
@@ -26,8 +26,8 @@ const KIND={offer:'Offer',interview:'Interview',rejection:'Rejection',twc:'TWC',
 
 /* ---------- state ---------- */
 let S=load();
-function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:''}}
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1){const f=fresh();return{...f,...d,cfg:{...f.cfg,...(d.cfg||{})}}}}catch(e){}return fresh()}
+function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:'',gig:{id:'',mod:'',weeks:{},at:0,err:''}}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1){const f=fresh();return{...f,...d,cfg:{...f.cfg,...(d.cfg||{})},gig:{...f.gig,...(d.gig||{})}}}}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Phone storage is full. Make a backup.')}}
 
 /* ---------- ui helpers ---------- */
@@ -44,6 +44,8 @@ const ago=ts=>{if(!ts)return 'Not checked yet';const s=(Date.now()-ts)/1000;if(s
 /* ---------- computed ---------- */
 const today=()=>U.dayOnly(new Date());
 const wkKey=d=>U.ymd(U.weekStart(d||new Date()));
+const gigOf=w=>(S.gig.weeks[w]||{}).total||0;
+const earnedOf=w=>Math.round((gigOf(w)+(S.earn[w]||0))*100)/100;
 function weekLog(){const ws=U.weekStart(new Date()),we=new Date(ws);we.setDate(we.getDate()+6);return S.log.filter(l=>{const d=U.parseDay(l.date);return d>=ws&&d<=we})}
 function pays(){return U.payDates(S.cfg.firstPay||'2026-12-27',13)}
 function nextPay(){return pays().map(U.parseDay).find(d=>U.daysBetween(today(),d)>=0&&!S.pay[U.ymd(d)])}
@@ -62,7 +64,7 @@ function renderHeader(){
  else{$('payNext').textContent='All done';$('payWhen').textContent=''}
  const c=weekLog().length;$('srchCount').textContent=c+' / 5';$('srchBar').style.width=Math.min(100,c*20)+'%';
  /* do next */
- const b=U.benefit(S.cfg.wba,S.earn[wkKey()]||0);let msg;
+ const b=U.benefit(S.cfg.wba,earnedOf(wkKey()));let msg;
  if(np&&U.daysBetween(today(),np)===0)msg='Request payment today';
  else if(err)msg=err.short;
  else if(b.over)msg='Stop gigs this week';
@@ -74,14 +76,15 @@ function renderAlert(){
  if(err){$('alertMsg').textContent=err.msg;$('alertBtn').textContent=err.btn;$('alertBtn').onclick=err.fix}
 }
 function renderHome(){
- const wk=wkKey(),earned=S.earn[wk]||0,b=U.benefit(S.cfg.wba,earned);
+ const wk=wkKey(),earned=earnedOf(wk),b=U.benefit(S.cfg.wba,earned),gw=S.gig.weeks[wk];
  const we=U.weekStart(new Date());const end=new Date(we);end.setDate(end.getDate()+6);
  $('earnWeek').textContent=short(we)+'–'+short(end);
- if(document.activeElement!==$('earnHome'))$('earnHome').value=earned||'';
+ if(document.activeElement!==$('earnHome'))$('earnHome').value=S.earn[wk]||'';
+ $('gigLine').innerHTML=S.gig.id?`<b>${money(gw?gw.total:0)}</b> from Gig Driver Assist${gw?' · '+gw.jobs+' job'+(gw.jobs>1?'s':''):''}<span class="mute"> · as of ${esc(S.gig.mod?new Date(S.gig.mod).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}):'—')}</span>`:(S.gig.err?`<span class="mute">${esc(S.gig.err)}</span>`:'<span class="mute">Connect Google to pull pay from Gig Driver Assist.</span>');
  $('earnLeft').textContent=b.over?(b.zero?'No check this week':'Over by '+money(-b.left)):money(b.left)+' left';
  $('earnLeft').classList.toggle('over',b.over);
  $('earnBar').style.width=Math.min(100,b.free?earned/b.free*100:0)+'%';$('earnBar').style.background=b.over?'var(--err)':'var(--acc)';
- $('earnNote').textContent=b.over?(b.zero?`Over ${money(b.cap)}: TWC pays $0 this week.`:`Your check drops to ${money(b.pay)}. Limit is ${money(b.free)}.`):`Earn up to ${money(b.free)} this week and keep your full ${money(+S.cfg.wba)} check. Use profit after gas.`;
+ $('earnNote').textContent=b.over?(b.zero?`Over ${money(b.cap)}: TWC pays $0 this week.`:`Your check drops to ${money(b.pay)}. Limit is ${money(b.free)}.`):`Earn up to ${money(b.free)} this week and keep your full ${money(+S.cfg.wba)} check. Total so far ${money(earned)}.`;
  $('checked1').textContent=ago(S.lastCheck);
  const ms=mailsSorted().filter(m=>m.kind!=='other').slice(0,4);
  $('homeMail').innerHTML=ms.length?ms.map(mailRow).join(''):`<div class="empty">${S.tok?'No job emails yet.':'Connect Gmail in Settings to see job emails here.'}</div>`;
@@ -108,8 +111,8 @@ function renderLog(){
  $('logList').innerHTML=ls.length?ls.map(l=>`<div class="row"><div class="t"><b>${esc(l.co)}</b><span class="mute">${esc(l.what)} · ${esc(nice(U.parseDay(l.date)))}${l.src==='email'?' · from email':''}</span></div>${l.src==='email'?'':`<button class="btn ghost" style="min-height:40px;padding:0 12px" data-del="${esc(l.id)}" aria-label="Delete ${esc(l.co)}">✕</button>`}</div>`).join(''):'<div class="empty">Nothing yet.</div>';
  $('payList').innerHTML=pays().map(p=>{const d=U.parseDay(p),n=U.daysBetween(today(),d),done=!!S.pay[p];return `<label class="chk ${done?'done':''}"><input type="checkbox" data-pay="${p}" ${done?'checked':''}><span style="flex:1">${esc(nice(d))}</span><span class="pill" style="background:${done?'var(--ok)':n===0?'var(--acc)':'var(--soft)'};color:${done||n===0?'#fff':'var(--ink)'}">${done?'Done':n===0?'Today':n>0?'in '+n+' days':'Past'}</span></label>`}).join('');
  const b0=U.benefit(S.cfg.wba,0);$('limitNote').textContent=`Limit ${money(b0.free)} a week to keep your full ${money(+S.cfg.wba)}. Change your weekly amount in Settings.`;
- const weeks=Object.keys(S.earn).sort().reverse();
- $('earnList').innerHTML=weeks.length?weeks.map(w=>{const e=S.earn[w],b=U.benefit(S.cfg.wba,e),d=U.parseDay(w);return `<div class="row"><div class="t"><b>Week of ${esc(short(d))}</b><span class="mute">Earned ${money(e)}</span></div><b class="${b.over?'over':''}">${money(b.pay)} check</b></div>`}).join(''):'<div class="empty">Add this week’s earnings on Home.</div>';
+ const weeks=[...new Set([...Object.keys(S.earn),...Object.keys(S.gig.weeks)])].sort().reverse().slice(0,26);
+ $('earnList').innerHTML=weeks.length?weeks.map(w=>{const e=earnedOf(w),b=U.benefit(S.cfg.wba,e),d=U.parseDay(w);return `<div class="row"><div class="t"><b>Week of ${esc(short(d))}</b><span class="mute">Earned ${money(e)}</span></div><b class="${b.over?'over':''}">${money(b.pay)} check</b></div>`}).join(''):'<div class="empty">Add this week’s earnings on Home.</div>';
 }
 function render(){
  ['home','email','jobs','log'].forEach(t=>$('v-'+t).classList.toggle('hid',t!==tab));
@@ -197,6 +200,7 @@ function takeToken(){
   if(st&&p.get('state')!==st){err={short:'Connect Gmail',msg:'Sign-in didn’t match. Try again',btn:'Sign in',fix:signIn};return}
   const scopes=p.get('scope')||'';
   S.tok={t:p.get('access_token'),exp:Date.now()+(+p.get('expires_in')||3600)*1000,scopes};save();
+  if(/gmail/.test(scopes)&&!/drive\.readonly/.test(scopes))err={short:'Allow Drive',msg:'Drive access needed for gig pay',btn:'Allow',fix:signIn};
   if(!/gmail/.test(scopes))err={short:'Allow Gmail',msg:'Gmail box wasn’t ticked on Google’s page',btn:'Allow Gmail',fix:signIn};
  }
 }
@@ -217,6 +221,7 @@ function errFor(e){
   case 'offline':return {short:'Get online',msg:'No internet. Can’t check email',btn:'Retry',fix:retry};
   case 'expired':return {short:'Sign in to Gmail',msg:'Gmail sign-in expired',btn:'Sign in again',fix:signIn};
   case 'scope':return {short:'Allow Gmail',msg:'Gmail access is missing',btn:'Allow Gmail',fix:signIn};
+  case 'drivescope':return {short:'Allow Drive',msg:'Drive access needed for gig pay',btn:'Allow',fix:signIn};
   case 'api':return {short:'Fix Google setup',msg:e.api+' API is off in Google Cloud',btn:'How to fix',fix:settingsSheet};
   case 'busy':return {short:'Retry email',msg:'Gmail is busy right now',btn:'Retry',fix:retry};
   case 'nocid':return {short:'Connect Gmail',msg:'Gmail isn’t connected yet',btn:'Connect',fix:signIn};
@@ -229,6 +234,7 @@ async function check(force){
  if(busy)return;
  if(!S.cfg.cid)S.cfg.cid=fresh().cfg.cid;if(!S.tok){err=errFor({code:'nocid'});render();return}
  if(!tokOk()){err=errFor({code:'expired'});render();return}
+ if(S.tok.scopes&&!/drive\.readonly/.test(S.tok.scopes)){err=errFor({code:'drivescope'});render();return}
  if(!force&&Date.now()-S.lastCheck<30000)return;
  busy=true;$('checked1')&&($('checked1').textContent='Checking…');
  try{
@@ -249,12 +255,27 @@ async function check(force){
    const n=res.changes.length;if(n)toast(n===1?(res.changes[0].type==='new'?'New job added: '+res.changes[0].job:res.changes[0].job+' → '+STATUS[res.changes[0].to]):n+' job updates from email')}
   /* keep the newest 300 */
   const all=mailsSorted();if(all.length>300){all.slice(300).forEach(m=>delete S.mails[m.id])}
+  await gigSync();
   S.lastCheck=Date.now();err=null;save();
  }catch(e){err=errFor(e)}
  busy=false;render();
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check(true)});
 addEventListener('online',()=>check(true));
+
+/* ---------- Gig Driver Assist pay, from its Drive backup ---------- */
+async function gigSync(){
+ try{
+  if(!S.gig.id){const r=await gfetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent("name='GigDriverAssist-backup.csv' and trashed=false")+'&orderBy=modifiedTime desc&pageSize=1&fields=files(id,modifiedTime)');const f=((await r.json()).files||[])[0];if(!f){S.gig.err='No Gig Driver Assist backup found in Drive. Turn on its automatic backup to a Drive folder.';return}S.gig.id=f.id}
+  let meta;try{meta=await (await gfetch(`https://www.googleapis.com/drive/v3/files/${S.gig.id}?fields=modifiedTime,trashed`)).json()}catch(e){if(e.code==='other'){S.gig.id='';return gigSync()}throw e}
+  if(meta.trashed){S.gig.id='';return gigSync()}
+  if(meta.modifiedTime!==S.gig.mod){const r=await gfetch(`https://www.googleapis.com/drive/v3/files/${S.gig.id}?alt=media`);S.gig.weeks=U.gigWeeks(await r.text());S.gig.mod=meta.modifiedTime}
+  S.gig.at=Date.now();S.gig.err='';
+ }catch(e){
+  if(e.code==='scope'||e.code==='expired'||e.code==='offline')throw (e.code==='scope'?{code:'drivescope'}:e);
+  S.gig.err=e.code==='api'?'Drive API is off in Google Cloud.':'Couldn’t read the Gig Driver Assist backup.';
+ }
+}
 
 /* ---------- backup ---------- */
 function dump(){const d={...S,tok:null};return JSON.stringify({app:'unemployed-dangerous',saved:new Date().toISOString(),data:d})}

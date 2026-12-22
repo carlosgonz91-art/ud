@@ -35,4 +35,6 @@ eq(r.jobs.find(j=>j.id==='b').status,'interview','no downgrade');
 // manual edit wins over older email
 r=U.applyEmails([{id:'z',name:'Target Hurst',status:'interview',manual:true,manualAt:9000,updated:9000}],[],[{id:'5',ts:5000,kind:'rejection',from:'Target',fromAddr:'t@target.com',subject:'x'}]);
 eq(r.jobs[0].status,'interview','manual wins');
+const gw=U.gigWeeks('P,1,2,3\nE,'+new Date(2026,11,20,12).getTime()+',10,Spark,,k1,1\nE,'+new Date(2026,11,20,13).getTime()+',12.5,Spark,,k1,1\nE,'+new Date(2026,11,19,12).getTime()+',5,DoorDash,,k2,1\n');
+eq(gw['2026-12-20'].total,12.5,'gig dedupe');eq(gw['2026-12-13'].total,5,'gig prior week');
 console.log(pass+' passed, '+fail+' failed');process.exit(fail?1:0);

@@ -86,6 +86,18 @@ function applyEmails(jobs,log,mails){
  return {jobs,log,changes};
 }
 
-const api={pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};
+/* Gig Driver Assist backup (CSV lines). Pay lines: E,<ts>,<amount>,<app>,<shift>,<key>,<orders>. Same key = same job, last line wins. */
+function gigWeeks(csv){
+ const jobs={};
+ for(const line of String(csv||'').split(/\r?\n/)){
+  if(line.charCodeAt(0)!==69||line[1]!==',')continue;
+  const p=line.split(',');const ts=+p[1],amt=parseFloat(p[2]);if(!ts||isNaN(amt))continue;
+  jobs[p[5]||('t'+ts)]={ts,amt,app:p[3]||''};
+ }
+ const weeks={};
+ for(const j of Object.values(jobs)){const k=ymd(weekStart(new Date(j.ts)));const w=weeks[k]||(weeks[k]={total:0,jobs:0,apps:{}});w.total=Math.round((w.total+j.amt)*100)/100;w.jobs++;w.apps[j.app]=Math.round(((w.apps[j.app]||0)+j.amt)*100)/100}
+ return weeks;
+}
+const api={gigWeeks,pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};
 if(typeof module!=='undefined')module.exports=api;else root.UD=api;
 })(this);
