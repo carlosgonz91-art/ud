@@ -1,7 +1,7 @@
 /* Unemployed & Dangerous app */
 (function(){
 'use strict';
-const VERSION='1.1.0';
+const VERSION='1.2.0';
 const U=window.UD,$=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nice=d=>d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -9,7 +9,7 @@ const short=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
 const money=n=>'$'+(Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
 const HOME=location.origin+location.pathname.replace(/index\.html$/,'');
 const KEY='ud-v1';
-const SCOPES='https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly';
+const SCOPES='https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/drive';
 const QUERY='newer_than:90d -category:promotions -category:social (from:twc.state.tx.us OR from:twc.texas.gov OR workintexas OR geosolinc OR application OR applied OR applying OR interview OR offer OR candidate OR candidacy OR position OR hiring OR "thank you for your interest" OR "not selected" OR "no longer under consideration" OR unemployment OR recruiting OR careers OR workday OR myworkday OR icims OR paradox OR hirevue OR taleo)';
 
 const TASKS=[
@@ -26,9 +26,9 @@ const KIND={offer:'Offer',interview:'Interview',rejection:'Rejection',twc:'TWC',
 
 /* ---------- state ---------- */
 let S=load();
-function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:'',gig:{id:'',mod:'',weeks:{},at:0,err:''}}}
+function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{bkFolder:null,cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:'',gig:{id:'',mod:'',weeks:{},at:0,err:''}}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1){const f=fresh();return{...f,...d,cfg:{...f.cfg,...(d.cfg||{})},gig:{...f.gig,...(d.gig||{})}}}}catch(e){}return fresh()}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Phone storage is full. Make a backup.')}}
+function save(quiet){if(!quiet)S.dirty=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Phone storage is full. Make a backup.')}}
 
 /* ---------- ui helpers ---------- */
 let tab='home',filt='all',err=null,busy=false;
@@ -159,26 +159,28 @@ function settingsSheet(){
  const c=S.cfg,connected=!!S.tok;
  sheet(`<h2>Settings</h2>
  <div class="card" style="margin-bottom:10px"><div class="ch"><h2>Gmail</h2><span class="mute">${connected?(tokOk()?'Connected':'Sign-in expired'):'Not connected'}${c.email?' · '+esc(c.email):''}</span></div>
-  <label class="field"><span>Google client ID (same one HomeBudget uses)</span><input class="inp" id="cid" value="${esc(c.cid)}" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>
-  <div class="btns"><button class="btn" id="gconn">${connected?'Sign in again':'Connect Gmail'}</button>${connected?'<button class="btn red" id="gdisc">Disconnect</button>':''}</div>
-  <details style="margin-top:10px"><summary class="mute">One-time Google setup</summary><ol class="mute" style="padding-left:18px">
+  <div class="btns" style="margin-top:10px"><button class="btn" id="gconn">${connected?'Sign in again':'Connect Gmail'}</button>${connected?'<button class="btn red" id="gdisc">Disconnect</button>':''}</div>
+  <details style="margin-top:10px"><summary class="mute">Google setup</summary><label class="field"><span>Google client ID (same one HomeBudget uses)</span><input class="inp" id="cid" value="${esc(c.cid)}" placeholder="…apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label><ol class="mute" style="padding-left:18px">
    <li>In Google Cloud (project HomeBudget) turn on the <b>Gmail API</b> and <b>Google Drive API</b>.</li>
    <li>Clients → your Web client → Authorized redirect URIs → add <code>${esc(HOME)}</code></li>
-   <li>Data access → add scopes <code>gmail.readonly</code> and <code>drive.file</code>.</li></ol></details></div>
+   <li>Data access → add scopes <code>gmail.readonly</code> and <code>drive</code>.</li></ol></details></div>
  <div class="card" style="margin-bottom:10px"><h2>Unemployment</h2>
   <label class="field"><span>Weekly benefit amount ($), from your TWC letter</span><input class="inp" id="wba" type="number" inputmode="decimal" value="${esc(c.wba)}"></label>
   <label class="field"><span>First payment request day</span><input class="inp" id="fp" type="date" value="${esc(c.firstPay)}"></label></div>
- <div class="card" style="margin-bottom:10px"><div class="ch"><h2>Backup</h2><span class="mute">${S.lastBackup?'Last '+esc(short(new Date(S.lastBackup))):'Never'}</span></div>
-  <div class="btns" style="margin-top:8px"><button class="btn" id="bdrive">Back up to Drive</button><button class="btn ghost" id="rdrive">Restore from Drive</button></div>
+ <div class="card" style="margin-bottom:10px"><div class="ch"><h2>Backup</h2><span class="mute">${S.lastBackup?'Last '+esc(new Date(S.lastBackup).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})):'Never'}</span></div>
+  <div class="row" style="border:0;padding:8px 0 0"><div class="t"><span class="mute">Google Drive</span><b>${esc(c.email||'Not signed in')}</b></div></div>
+  <div class="row"><div class="t"><span class="mute">Folder</span><b>${esc(c.bkFolder?c.bkFolder.name:'My Drive (top level)')}</b></div><button class="btn ghost" id="chfold" style="flex:none;min-height:40px">Change folder</button></div>
+  <div class="mute">File: unemployed-dangerous-backup.json · backs up by itself once a day when something changed</div>
+  <div class="btns" style="margin-top:8px"><button class="btn" id="bdrive">Back up now</button><button class="btn ghost" id="rdrive">Restore</button></div>
   <div class="btns" style="margin-top:8px"><button class="btn ghost" id="bfile">Save backup file</button><button class="btn ghost" id="rfile">Restore file</button></div>
   <input type="file" id="rfin" accept=".json,application/json" hidden></div>
  <div class="btns"><button class="btn" id="sdone">Done</button></div>
  <p class="mute">Version ${VERSION}</p>`);
- const keep=()=>{const v=$('cid').value.trim();S.cfg.cid=v;const w=parseFloat($('wba').value);if(w>0)S.cfg.wba=w;if($('fp').value)S.cfg.firstPay=$('fp').value;save()};
+ const keep=()=>{const v=$('cid').value.trim();if(v)S.cfg.cid=v;const w=parseFloat($('wba').value);if(w>0)S.cfg.wba=w;if($('fp').value)S.cfg.firstPay=$('fp').value;save()};
  $('sdone').onclick=()=>{keep();closeSheet();render()};
  $('gconn').onclick=()=>{keep();if(!/\.apps\.googleusercontent\.com$/.test(S.cfg.cid)){toast('Paste the client ID first');return}signIn()};
  if(connected)$('gdisc').onclick=()=>{S.tok=null;save();err=null;closeSheet();render();toast('Gmail disconnected')};
- $('bdrive').onclick=()=>{keep();driveBackup()};$('rdrive').onclick=()=>{keep();driveRestore()};
+ $('bdrive').onclick=()=>{keep();driveBackup()};$('chfold').onclick=()=>{keep();folderSheet()};$('rdrive').onclick=()=>{keep();driveRestore()};
  $('bfile').onclick=fileBackup;$('rfile').onclick=()=>$('rfin').click();$('rfin').onchange=fileRestore;
 }
 
@@ -200,7 +202,7 @@ function takeToken(){
   if(st&&p.get('state')!==st){err={short:'Connect Gmail',msg:'Sign-in didn’t match. Try again',btn:'Sign in',fix:signIn};return}
   const scopes=p.get('scope')||'';
   S.tok={t:p.get('access_token'),exp:Date.now()+(+p.get('expires_in')||3600)*1000,scopes};save();
-  if(/gmail/.test(scopes)&&!/drive\.readonly/.test(scopes))err={short:'Allow Drive',msg:'Drive access needed for gig pay',btn:'Allow',fix:signIn};
+  if(/gmail/.test(scopes)&&!/auth\/drive(\s|$)/.test(scopes))err={short:'Allow Drive',msg:'Drive access needed for gig pay',btn:'Allow',fix:signIn};
   if(!/gmail/.test(scopes))err={short:'Allow Gmail',msg:'Gmail box wasn’t ticked on Google’s page',btn:'Allow Gmail',fix:signIn};
  }
 }
@@ -234,7 +236,7 @@ async function check(force){
  if(busy)return;
  if(!S.cfg.cid)S.cfg.cid=fresh().cfg.cid;if(!S.tok){err=errFor({code:'nocid'});render();return}
  if(!tokOk()){err=errFor({code:'expired'});render();return}
- if(S.tok.scopes&&!/drive\.readonly/.test(S.tok.scopes)){err=errFor({code:'drivescope'});render();return}
+ if(S.tok.scopes&&!/auth\/drive(\s|$)/.test(S.tok.scopes)){err=errFor({code:'drivescope'});render();return}
  if(!force&&Date.now()-S.lastCheck<30000)return;
  busy=true;$('checked1')&&($('checked1').textContent='Checking…');
  try{
@@ -256,7 +258,9 @@ async function check(force){
   /* keep the newest 300 */
   const all=mailsSorted();if(all.length>300){all.slice(300).forEach(m=>delete S.mails[m.id])}
   await gigSync();
-  S.lastCheck=Date.now();err=null;save();
+  if(!S.cfg.email){try{S.cfg.email=(await (await gfetch('https://gmail.googleapis.com/gmail/v1/users/me/profile')).json()).emailAddress||''}catch(e){}}
+  S.lastCheck=Date.now();err=null;save(true);
+  if(S.dirty&&S.dirty>(S.lastBackup||0)&&Date.now()-(S.lastBackup||0)>864e5)driveBackup(true);
  }catch(e){err=errFor(e)}
  busy=false;render();
 }
@@ -282,16 +286,32 @@ function dump(){const d={...S,tok:null};return JSON.stringify({app:'unemployed-d
 function restore(txt){const j=JSON.parse(txt);if(j.app!=='unemployed-dangerous'||!j.data)throw 0;const tok=S.tok;S={...fresh(),...j.data,cfg:{...fresh().cfg,...j.data.cfg},tok};save();render()}
 function fileBackup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([dump()],{type:'application/json'}));a.download='ud-backup-'+U.ymd(new Date())+'.json';document.body.appendChild(a);a.click();a.remove();S.lastBackup=Date.now();save();toast('Backup saved to Downloads')}
 async function fileRestore(e){const f=e.target.files[0];if(!f)return;try{restore(await f.text());closeSheet();toast('Restored')}catch(x){toast('That isn’t a backup from this app')}e.target.value=''}
-async function driveBackup(){
- if(!tokOk()){toast('Sign in to Google first');return signIn()}
+function folderSheet(parent){
+ parent=parent||{id:'root',name:'My Drive',path:[]};
+ sheet(`<h2>Pick a backup folder</h2><div class="mute" id="fpath">${esc(['My Drive',...parent.path.map(x=>x.name)].join(' › '))}</div>
+ <div class="btns" style="margin:8px 0"><button class="btn" id="fuse">Use this folder</button>${parent.path.length?'<button class="btn ghost" id="fup">Back</button>':''}<button class="btn ghost" id="fx">Cancel</button></div>
+ <div id="flist"><div class="empty">Loading folders…</div></div>`);
+ $('fx').onclick=settingsSheet;
+ $('fuse').onclick=()=>{const prev=S.cfg.bkFolder&&S.cfg.bkFolder.id;S.cfg.bkFolder=parent.id==='root'?null:{id:parent.id,name:parent.name};save(true);if(S.driveId&&prev!==(S.cfg.bkFolder&&S.cfg.bkFolder.id))moveBackup(prev);settingsSheet();toast('Backup folder: '+(S.cfg.bkFolder?S.cfg.bkFolder.name:'My Drive'))};
+ if(parent.path.length)$('fup').onclick=()=>{const path=parent.path.slice(0,-1);const up=path[path.length-1];folderSheet(up?{id:up.id,name:up.name,path}:null)};
+ if(!tokOk()){$('flist').innerHTML='<div class="empty">Sign in to Google first.</div>';return}
+ gfetch('https://www.googleapis.com/drive/v3/files?pageSize=100&orderBy=name&fields=files(id,name)&q='+encodeURIComponent(`'${parent.id}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`)).then(r=>r.json()).then(j=>{
+  const fs=j.files||[];
+  $('flist').innerHTML=fs.length?fs.map(f=>`<button class="row" data-fid="${esc(f.id)}" data-fname="${esc(f.name)}" style="width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;min-height:48px"><span class="t"><b>📁 ${esc(f.name)}</b></span><span class="mute">Open ›</span></button>`).join(''):'<div class="empty">No folders inside. Tap “Use this folder”.</div>';
+  $('flist').onclick=e=>{const b=e.target.closest('[data-fid]');if(b)folderSheet({id:b.dataset.fid,name:b.dataset.fname,path:[...parent.path,{id:b.dataset.fid,name:b.dataset.fname}]})};
+ }).catch(x=>{$('flist').innerHTML='<div class="empty">'+esc(errFor(x).msg)+'</div>'});
+}
+async function moveBackup(prev){try{await gfetch(`https://www.googleapis.com/drive/v3/files/${S.driveId}?addParents=${S.cfg.bkFolder?S.cfg.bkFolder.id:'root'}&removeParents=${prev||'root'}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:'{}'})}catch(e){S.driveId='';save(true)}}
+async function driveBackup(quiet){
+ if(!tokOk()){if(quiet)return;toast('Sign in to Google first');return signIn()}
  try{
-  const meta={name:'unemployed-dangerous-backup.json',mimeType:'application/json'};
+  const meta={name:'unemployed-dangerous-backup.json',mimeType:'application/json',parents:[S.cfg.bkFolder?S.cfg.bkFolder.id:'root']};
   const bd='udb'+Date.now(),body=`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(S.driveId?{}:meta)}\r\n--${bd}\r\nContent-Type: application/json\r\n\r\n${dump()}\r\n--${bd}--`;
   const url=S.driveId?`https://www.googleapis.com/upload/drive/v3/files/${S.driveId}?uploadType=multipart`:'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
   let r;try{r=await gfetch(url,{method:S.driveId?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+bd},body})}
-  catch(x){if(S.driveId&&x.code==='other'){S.driveId='';save();return driveBackup()}throw x}
-  S.driveId=(await r.json()).id;S.lastBackup=Date.now();save();toast('Backed up to Drive');settingsSheet();
- }catch(x){const e2=errFor(x);toast(e2.msg)}
+  catch(x){if(S.driveId&&x.code==='other'){S.driveId='';save(true);return driveBackup(quiet)}throw x}
+  S.driveId=(await r.json()).id;S.lastBackup=Date.now();save(true);if(!quiet){toast('Backed up to '+(S.cfg.bkFolder?S.cfg.bkFolder.name:'My Drive'));settingsSheet()}
+ }catch(x){if(!quiet)toast(errFor(x).msg)}
 }
 async function driveRestore(){
  if(!tokOk()){toast('Sign in to Google first');return signIn()}
