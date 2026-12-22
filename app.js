@@ -1,7 +1,7 @@
 /* Unemployed & Dangerous app */
 (function(){
 'use strict';
-const VERSION='1.0.0';
+const VERSION='1.0.1';
 const U=window.UD,$=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nice=d=>d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -26,7 +26,7 @@ const KIND={offer:'Offer',interview:'Interview',rejection:'Rejection',twc:'TWC',
 
 /* ---------- state ---------- */
 let S=load();
-function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{cid:'',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:''}}
+function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:''}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1){const f=fresh();return{...f,...d,cfg:{...f.cfg,...(d.cfg||{})}}}}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Phone storage is full. Make a backup.')}}
 
@@ -219,7 +219,7 @@ function errFor(e){
   case 'scope':return {short:'Allow Gmail',msg:'Gmail access is missing',btn:'Allow Gmail',fix:signIn};
   case 'api':return {short:'Fix Google setup',msg:e.api+' API is off in Google Cloud',btn:'How to fix',fix:settingsSheet};
   case 'busy':return {short:'Retry email',msg:'Gmail is busy right now',btn:'Retry',fix:retry};
-  case 'nocid':return {short:'Connect Gmail',msg:'Gmail isn’t connected yet',btn:'Set up',fix:settingsSheet};
+  case 'nocid':return {short:'Connect Gmail',msg:'Gmail isn’t connected yet',btn:'Connect',fix:signIn};
   default:return {short:'Retry email',msg:'Couldn’t check email ('+(e.status||'error')+')',btn:'Retry',fix:retry};
  }
 }
@@ -227,7 +227,7 @@ function errFor(e){
 /* ---------- Gmail check: on open and every time you come back ---------- */
 async function check(force){
  if(busy)return;
- if(!S.cfg.cid||!S.tok){err=errFor({code:'nocid'});render();return}
+ if(!S.cfg.cid)S.cfg.cid=fresh().cfg.cid;if(!S.tok){err=errFor({code:'nocid'});render();return}
  if(!tokOk()){err=errFor({code:'expired'});render();return}
  if(!force&&Date.now()-S.lastCheck<30000)return;
  busy=true;$('checked1')&&($('checked1').textContent='Checking…');
