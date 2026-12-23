@@ -37,4 +37,16 @@ r=U.applyEmails([{id:'z',name:'Target Hurst',status:'interview',manual:true,manu
 eq(r.jobs[0].status,'interview','manual wins');
 const gw=U.gigWeeks('P,1,2,3\nE,'+new Date(2026,11,20,12).getTime()+',10,Spark,,k1,1\nE,'+new Date(2026,11,20,13).getTime()+',12.5,Spark,,k1,1\nE,'+new Date(2026,11,19,12).getTime()+',5,DoorDash,,k2,1\n');
 eq(gw['2026-12-20'].total,12.5,'gig dedupe');eq(gw['2026-12-13'].total,5,'gig prior week');
+
+// job title from email
+const tm=(subject,snippet,from)=>U.titleOf({subject,snippet,from,fromAddr:''});
+eq(tm('Thank you for applying!','We received your application for Stocker at Target.','Target'),'Stocker','title stocker');
+eq(tm('Thanks for applying for General Merchandise Team Member at Target Hurst','','Target Careers'),'General Merchandise Team Member','title gm');
+eq(tm('Thank you for applying to Costco','','Costco Careers'),'','company not title');
+eq(tm('Application received','Your application for the Front End Assistant position has been received','Costco'),'Front End Assistant','title position');
+eq(tm('Shipped','','Amazon'),'','no title');
+// payment request email
+eq(U.isPayMail({kind:'twc',subject:'Payment Request Received',snippet:''}),true,'pay mail');
+eq(U.isPayMail({kind:'twc',subject:'Welcome to WorkInTexas',snippet:''}),false,'not pay mail');
+eq(U.isPayMail({kind:'applied',subject:'Payment request',snippet:''}),false,'pay only twc');
 console.log(pass+' passed, '+fail+' failed');process.exit(fail?1:0);

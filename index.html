@@ -89,17 +89,53 @@ nav button.on{color:var(--acc);font-weight:700}
 .sm-right{display:flex;align-items:baseline;gap:4px;white-space:nowrap}
 .sm-right .disp{font-size:26px;color:var(--int)}
 .sm-right span:last-child{font-size:15px;font-weight:700;color:var(--mute)}
-.dashes{display:flex;gap:3px;margin-top:14px}
+.lim{display:flex;justify-content:flex-end;margin-top:8px;font-size:11px;font-weight:700;color:var(--mute)}.lim.low{color:var(--err)}
+.dashes{display:flex;gap:3px;margin-top:3px}
 .dashes i{flex:1;height:3px;border-radius:2px;background:var(--line)}
 .dashes i.on{background:#ff8a00}.dashes.low i.on{background:var(--err)}
-.days{display:flex;gap:6px;margin-top:6px}
-.days div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
-.days .col{width:100%;height:90px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px}
-.days .col em{font-style:normal;font-size:11px;font-weight:700;color:var(--ink,inherit);white-space:nowrap;min-height:13px}
-.days .col b{display:block;width:100%;border-radius:6px;background:var(--soft);min-height:4px}
+.days{display:flex;gap:6px}
+.days>div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px}
+.days .col{width:100%;height:110px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.days .col b{display:flex;justify-content:center;width:100%;border-radius:6px 6px 3px 3px;background:var(--line);height:3px}
 .days .col b.v{background:var(--int)}
+.days .col b em{font-style:normal;color:#fff;font-size:12px;font-weight:700;padding-top:5px}
+.days .col i{font-style:normal;font-size:12px;font-weight:700;color:var(--mute);margin-bottom:3px}
+.days .col i.v{color:var(--ink)}.days .col i.f{opacity:.45}
 .days span{font-size:12px;color:var(--mute);font-weight:500}
 .days span.today{color:var(--acc);font-weight:700}
+.tip{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--mute);background:none;color:var(--mute);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none;padding:0}
+.mrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--soft);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:inherit}
+.mrow:first-child{border-top:0}
+.mrow .t{flex:1;min-width:0}
+.mrow .l1{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.mrow .nm{font-size:15px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .dt{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);white-space:nowrap}
+.mrow .sj{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow.unread .nm{font-weight:900}.mrow.unread .sj{color:var(--ink);font-weight:500}.mrow.unread .dt{color:var(--acc);font-weight:700}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--acc);flex:none}
+.ic{flex:none}.ic-offer{color:var(--ok)}.ic-interview{color:var(--int)}.ic-rejection{color:var(--err)}.ic-applied,.ic-twc{color:var(--mute)}
+.more{display:block;width:100%;text-align:center;font-weight:700;font-size:14px;color:var(--int);padding:8px 0 2px;background:none;border:0}
+.lrow{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--soft);width:100%;background:none;border-left:0;border-right:0;border-bottom:0;text-align:left;color:inherit}
+.lrow:first-child{border-top:0}
+.lrow .d{width:38px;text-align:center;flex:none}.lrow .d small{display:block;font-size:11px;color:var(--mute);font-weight:700}.lrow .d b{font-size:18px}
+.lrow .t{flex:1;min-width:0}.lrow .t b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lrow .t span{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.res{font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap}.res.interview{color:var(--int)}.res.offer,.res.hired{color:var(--ok)}.res.rejection{color:var(--err)}
+.wk{display:flex;justify-content:space-between;align-items:center}.wk button{background:none;border:0;font-size:24px;color:var(--int);min-width:44px;min-height:36px}.wk button:disabled{color:var(--line)}.wk span{font-size:13px;color:var(--mute);font-weight:500}
+.cnt{display:flex;align-items:center;gap:14px;margin-top:2px}.cnt .disp{font-size:34px;white-space:nowrap}.cnt .disp small{font-size:20px;color:var(--mute)}
+.seg{flex:1;display:flex;gap:5px}.seg i{flex:1;height:8px;border-radius:4px;background:var(--line)}.seg i.on{background:var(--acc)}
+.brow{display:flex;gap:8px;margin:12px 0 4px}.brow .btn{flex:1;white-space:nowrap}.brow .btn.main{flex:1.4;display:flex;align-items:center;justify-content:center;gap:8px}
+.prow{display:flex;gap:12px;align-items:center;min-height:42px;border-top:1px solid var(--soft)}.prow:first-of-type{border-top:0}
+.prow input{width:22px;height:22px;accent-color:var(--acc);flex:none}.prow span{flex:1;font-size:15px}.prow em{font-style:normal;font-size:13px;font-weight:700;color:var(--mute)}.prow em.now{color:var(--acc)}.prow em.ok{color:var(--ok)}
+.erow{display:flex;align-items:center;min-height:40px;border-top:1px solid var(--soft)}.erow span{flex:1;font-size:15px}.erow b{width:70px;text-align:right}.erow.h{border-top:0;min-height:22px;font-size:12px;color:var(--mute)}.erow.h b{font-weight:400}
+.done-tg{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:42px;border:0;border-top:1px solid var(--soft);background:none;color:var(--mute);font-size:14px;font-weight:700;padding:0}
+.minibtn{display:block;text-align:left;border:0;color:#fff;width:100%;cursor:pointer}
+.mv{position:fixed;inset:0;z-index:25;background:var(--card);display:flex;flex-direction:column}
+.mv .top{background:var(--band);padding:calc(12px + env(safe-area-inset-top)) 12px 12px;display:flex;align-items:center;gap:10px}
+.mv .top a{min-height:44px;padding:0 14px;border-radius:12px;background:var(--band2);color:#fff;font-weight:700;font-size:14px;display:inline-flex;align-items:center;text-decoration:none;margin-left:auto}
+.mv h2{margin:0;font-size:21px;line-height:1.25;font-weight:900}
+.mv .meta{display:flex;justify-content:space-between;gap:8px;margin-top:8px;font-size:14px}
+.mv .body{flex:1;overflow:auto;padding:14px 18px calc(24px + env(safe-area-inset-bottom));font-size:16px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.mv .body a{color:var(--int);font-weight:700}
 .empty{color:var(--mute);font-size:14px;padding:8px 0}
 .hid{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -117,11 +153,10 @@ nav button.on{color:var(--acc);font-weight:700}
    <div class="hot"><small>Do next</small><b class="disp" id="doNext">…</b></div>
    <div class="two">
     <div class="mini"><small>Payment request</small><b class="disp" id="payNext">…</b><small id="payWhen"></small></div>
-    <div class="mini"><small>Job searches</small><b class="disp" id="srchCount">0 / 5</b><div class="bar"><i id="srchBar" style="width:0"></i></div></div>
+    <button class="mini minibtn" id="srchCard" aria-label="Open the job search log"><small style="display:flex;justify-content:space-between"><span>Job searches</span><span aria-hidden="true">›</span></small><b class="disp" id="srchCount">0 / 5</b><div class="seg" id="srchSeg" style="margin-top:9px"></div></button>
    </div>
   </div>
-  <div id="hdrSub" class="sub hid"></div>
- </header>
+   </header>
 
  <div class="alert hid" id="alert" role="alert">
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="color:var(--err);flex:none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 7v6M12 17h.01"/></svg>
@@ -130,28 +165,29 @@ nav button.on{color:var(--acc);font-weight:700}
 
  <main id="v-home">
   <section class="card" id="sideCard">
-   <div class="mute" style="font-weight:600">Side money this week</div>
+   <div class="ch" style="align-items:center"><span class="mute" style="font-weight:500">Side money this week</span><button class="tip" id="tipSide" aria-label="About side money">i</button></div>
    <div class="sm-top">
     <div class="sm-left"><span class="disp" id="smLeft">$0</span><span id="smLeftLbl">left</span></div>
     <div class="sm-right"><span class="disp" id="smEarned">$0</span><span id="smLimit">/ $151</span></div>
    </div>
+   <div class="lim" id="smLim">$151 limit</div>
    <div class="dashes" id="smDash" role="img"></div>
    <div class="days" id="smDays"></div>
    <div class="mute" id="smFrom" style="margin-top:8px;font-size:12px"></div>
   </section>
   <section class="card">
-   <div class="ch"><h2>New from email</h2><span class="mute" id="checked1"></span></div>
+   <h2>New from email</h2>
    <div id="homeMail"></div>
   </section>
   <section class="card">
    <h2>To-do</h2>
    <div id="tasks" style="margin-top:4px"></div>
+   <div id="tasksDone"></div>
   </section>
  </main>
 
  <main id="v-email" class="hid">
-  <div class="chips" id="filters"></div>
-  <section class="card" style="padding:4px 16px"><div id="mailList"></div></section>
+  <section class="card" style="padding:2px 14px"><div id="mailList"></div></section>
  </main>
 
  <main id="v-jobs" class="hid">
@@ -166,19 +202,17 @@ nav button.on{color:var(--acc);font-weight:700}
 
  <main id="v-log" class="hid">
   <section class="card">
-   <div class="ch"><h2>Job searches this week</h2><b id="logCount" style="color:var(--acc)">0 / 5</b></div>
-   <form class="form" id="logForm"><input class="inp" id="logCo" placeholder="Company" aria-label="Company" autocomplete="off"><button class="btn">Add</button></form>
-   <div class="mute" style="margin-top:6px">Applications from your email are added by themselves.</div>
-   <div id="logList" style="margin-top:4px"></div>
+   <div class="wk"><button id="wkPrev" aria-label="Previous week">‹</button><span id="wkLbl"></span><button id="wkNext" aria-label="Next week">›</button></div>
+   <div class="cnt"><b class="disp" id="logCount">0 <small>/ 5</small></b><div class="seg" id="logSeg"></div><button class="tip" id="tipLog" aria-label="About the job search log">i</button></div>
+   <div class="brow"><button class="btn main" id="claudeBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5 19 19M19 5l-3.5 3.5M8.5 15.5 5 19"/></svg>Claude, find jobs</button><button class="btn ghost" id="logAdd">+ Add</button></div>
+   <div id="logList"></div>
   </section>
   <section class="card">
-   <h2>Payment requests</h2>
-   <div class="mute">Every 2 weeks. Online at TWC, or Tele-Serv 800-558-8321. Missed it? Do it Thu–Sat that week.</div>
+   <div class="ch" style="align-items:center"><h2>Payment requests</h2><button class="tip" id="tipPay" aria-label="About payment requests">i</button></div>
    <div id="payList" style="margin-top:4px"></div>
   </section>
   <section class="card">
-   <h2>Side money by week</h2>
-   <div class="mute" id="limitNote"></div>
+   <div class="ch" style="align-items:center"><h2>Side money by week</h2><button class="tip" id="tipEarn" aria-label="About side money by week">i</button></div>
    <div id="earnList" style="margin-top:4px"></div>
   </section>
  </main>
@@ -193,6 +227,7 @@ nav button.on{color:var(--acc);font-weight:700}
 
 <div class="sheet-bg" id="sheetBg"><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
+<div class="mv hid" id="mv" role="dialog" aria-modal="true" aria-label="Email"></div>
 
 <script src="core.js"></script>
 <script src="app.js"></script>

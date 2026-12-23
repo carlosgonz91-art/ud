@@ -54,6 +54,18 @@ function matchesJob(job,m){
  const hay=norm((m.from||'')+' '+(m.fromAddr||'').replace(/[@.]/g,' ')+' '+(m.subject||''));
  return (' '+hay+' ').includes(' '+k+' ')||hay.includes(k);
 }
+/* Job title from "Thank you for applying for General Merchandise Team Member at Target" */
+function titleOf(m){
+ const txt=(m.subject||'')+'. '+(m.snippet||'');
+ const r=txt.match(/(?:applying|application|applied)\s+(?:for|to)\s+(?:the\s+)?(?:position\s+of\s+)?["“']?([A-Za-z0-9][^"”\n.!?,;:()]{2,60}?)["”']?(?:\s+(?:position|role|job|opening)\b|(?=\s+at\b|\s+with\b|\s+in\b|\s*[.!?,;:(]|\s*$))/i);
+ if(!r)return '';
+ const t=r[1].trim(),co=keyOf(companyOf(m));
+ if(co&&norm(t).split(' ')[0]===co)return '';            /* "applying to Costco" is the company, not a title */
+ if(/^(our|your|this|a|an|the|us|you|jobs?|positions?|roles?)$/i.test(t))return '';
+ return t;
+}
+/* A TWC email confirming a payment request */
+const isPayMail=m=>m.kind==='twc'&&/payment request|request(ed)?\s+(for\s+)?(benefit\s+)?payment|benefit payment|payment (has been|was) (issued|processed|received)/i.test((m.subject||'')+' '+(m.snippet||''));
 const RANK={applied:1,interview:2,offer:3,rejection:3,hired:4};
 
 /* Apply new emails to jobs and the search log. Returns {jobs,log,changes} (new arrays). */
@@ -80,7 +92,7 @@ function applyEmails(jobs,log,mails){
   }
   if(k==='applied'&&!log.some(l=>l.mailId===m.id)){
    const d=new Date(m.ts);
-   log.push({id:'m'+m.id,date:ymd(d),co:companyOf(m)||m.subject||'Application',what:'Applied online',mailId:m.id,thread:m.thread,src:'email'});
+   log.push({id:'m'+m.id,date:ymd(d),co:companyOf(m)||m.subject||'Application',title:titleOf(m),how:'Online',mailId:m.id,thread:m.thread,src:'email'});
   }
  }
  return {jobs,log,changes};
@@ -98,6 +110,6 @@ function gigWeeks(csv){
  for(const j of Object.values(jobs)){const k=ymd(weekStart(new Date(j.ts)));const w=weeks[k]||(weeks[k]={total:0,jobs:0,apps:{},days:[0,0,0,0,0,0,0]});const dw=new Date(j.ts).getDay();w.days[dw]=Math.round((w.days[dw]+j.amt)*100)/100;w.total=Math.round((w.total+j.amt)*100)/100;w.jobs++;w.apps[j.app]=Math.round(((w.apps[j.app]||0)+j.amt)*100)/100}
  return weeks;
 }
-const api={gigWeeks,pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};
+const api={titleOf,isPayMail,gigWeeks,pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};
 if(typeof module!=='undefined')module.exports=api;else root.UD=api;
 })(this);

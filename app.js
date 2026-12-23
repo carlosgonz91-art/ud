@@ -1,7 +1,7 @@
 /* Unemployed & Dangerous app */
 (function(){
 'use strict';
-const VERSION='1.3.1';
+const VERSION='1.4.0';
 const U=window.UD,$=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nice=d=>d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -13,32 +13,41 @@ const SCOPES='https://www.googleapis.com/auth/gmail.readonly https://www.googlea
 const QUERY='newer_than:90d -category:promotions -category:social (from:twc.state.tx.us OR from:twc.texas.gov OR workintexas OR geosolinc OR application OR applied OR applying OR interview OR offer OR candidate OR candidacy OR position OR hiring OR "thank you for your interest" OR "not selected" OR "no longer under consideration" OR unemployment OR recruiting OR careers OR workday OR myworkday OR icims OR paradox OR hirevue OR taleo)';
 
 const TASKS=[
- ['file','File unemployment claim',true],['dd','Set up direct deposit',true],['wit','Register on WorkInTexas',true],['res','Upload résumé to WorkInTexas',true],['cb','Send TWC callback request',true],
- ['call','Answer TWC callback',false],['stub','Get last pay stub from DTCC',false],['letter','Watch mailbox for TWC letter',false],['wba','Put weekly amount from TWC letter in Settings',false],
- ['term','Find termination letter + office-policy emails',false],['resext','Extend WorkInTexas résumé before Mar 18',false]
+ ['file','File unemployment claim',true],['dd','Set up direct deposit',true],['wit','Register on WorkInTexas',true],['res','Upload résumé',true],['cb','Send TWC callback request',true],
+ ['call','Answer TWC callback',false],['stub','Get last pay stub from DTCC',false],['letter','Watch mailbox for TWC letter',false],['wba','Add weekly amount to Settings',false],
+ ['term','Find termination + policy emails',false],['resext','Extend résumé before Mar 18',false]
 ];
 const SEED_JOBS=[
  ['Costco Arlington (2025-23203)','applied'],['Costco Southlake (2026-51122)','applied'],["Sam's Club (27 jobs)",'applied'],
  ["Lowe's Warehouse PT (JR-02695876)",'rejection'],["Lowe's Fulfillment (JR-02711340)",'rejection'],['FedEx Package Handler, Village Creek','offer'],['Target Hurst','applied']
 ];
 const STATUS={applied:'Applied',interview:'Interview',offer:'Offer',rejection:'Not selected',hired:'Hired'};
-const KIND={offer:'Offer',interview:'Interview',rejection:'Rejection',twc:'TWC',applied:'Applied',other:'Other'};
+const KIND={offer:'Offer',interview:'Interview',rejection:'Not selected',twc:'TWC',applied:'Applied',other:'Other'};
+const CHAT='https://claude.ai/chat/706e1030-9e0f-4476-b1b0-484348aea901';
+const ICON={offer:'<path d="M5 12l5 5 9-10"/>',interview:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',rejection:'<path d="M7 7l10 10M17 7 7 17"/>',applied:'<path d="M4 12 20 4l-6 16-3-7z"/>',twc:'<path d="M4 20h16M6 20V10M10 20V10M14 20V10M18 20V10M3 10l9-6 9 6"/>'};
+const icon=k=>`<svg class="ic ic-${k}" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-label="${KIND[k]||''}">${ICON[k]||ICON.twc}</svg>`;
 
 /* ---------- state ---------- */
 let S=load();
-function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{bkFolder:null,cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:'',gig:{id:'',mod:'',weeks:{},at:0,err:''}}}
+function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],readLocal:{},jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{bkFolder:null,cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:'',gig:{id:'',mod:'',weeks:{},at:0,err:''}}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1){const f=fresh();return{...f,...d,cfg:{...f.cfg,...(d.cfg||{})},gig:{...f.gig,...(d.gig||{})}}}}catch(e){}return fresh()}
 function save(quiet){if(!quiet)S.dirty=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Phone storage is full. Make a backup.')}}
 
 /* ---------- ui helpers ---------- */
-let tab='home',filt='all',err=null,busy=false;
+let tab='home',err=null,busy=false,mailShow=10,logWk=0,doneOpen=false,payShow=4;
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2600)}
 function sheet(html){$('sheet').innerHTML=html;$('sheetBg').classList.add('open');const f=$('sheet').querySelector('input,select,button');f&&f.focus()}
 function closeSheet(){$('sheetBg').classList.remove('open')}
 $('sheetBg').addEventListener('click',e=>{if(e.target.id==='sheetBg')closeSheet()});
 addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
-addEventListener('popstate',()=>{if($('sheetBg').classList.contains('open'))closeSheet()});
-const mailLink=m=>m&&m.thread?'https://mail.google.com/mail/u/0/#all/'+encodeURIComponent(m.thread):'';
+addEventListener('popstate',()=>{if(!$('mv').classList.contains('hid'))closeMail();else if($('sheetBg').classList.contains('open'))closeSheet()});
+/* Opens the Gmail app on Android (falls back to Gmail on the web) */
+const mailLink=m=>{if(!m||!m.thread)return '';const web='https://mail.google.com/mail/u/0/#all/'+encodeURIComponent(m.thread);return /Android/i.test(navigator.userAgent)?'intent://mail.google.com/mail/u/0/#Intent;scheme=https;package=com.google.android.gm;S.browser_fallback_url='+encodeURIComponent(web)+';end':web};
+function tip(t){sheet(`<p style="margin:0 0 14px;font-size:15px;line-height:1.5">${t}</p><button class="btn" style="width:100%" id="tipOk">OK</button>`);$('tipOk').onclick=closeSheet}
+function confirmDelete(name,yes){
+ sheet(`<h2>Delete ${esc(name)}?</h2><label class="field"><span>Type DELETE</span><input class="inp" id="delTxt" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><div class="btns"><button class="btn ghost" id="delNo">Cancel</button><button class="btn red" id="delYes">Delete</button></div>`);
+ $('delNo').onclick=closeSheet;$('delYes').onclick=()=>{if($('delTxt').value.trim()!=='DELETE'){toast('Type DELETE');return}closeSheet();yes()};
+}
 const ago=ts=>{if(!ts)return 'Not checked yet';const s=(Date.now()-ts)/1000;if(s<60)return 'Checked just now';if(s<3600)return 'Checked '+Math.floor(s/60)+' min ago';if(s<86400)return 'Checked '+Math.floor(s/3600)+' h ago';return 'Checked '+short(new Date(ts))};
 
 /* ---------- computed ---------- */
@@ -46,23 +55,30 @@ const today=()=>U.dayOnly(new Date());
 const wkKey=d=>U.ymd(U.weekStart(d||new Date()));
 const gigOf=w=>(S.gig.weeks[w]||{}).total||0;
 const earnedOf=w=>Math.round((gigOf(w)+(S.earn[w]||0))*100)/100;
-function weekLog(){const ws=U.weekStart(new Date()),we=new Date(ws);we.setDate(we.getDate()+6);return S.log.filter(l=>{const d=U.parseDay(l.date);return d>=ws&&d<=we})}
+function weekLog(off){const ws=U.weekStart(new Date());ws.setDate(ws.getDate()+7*(off||0));const we=new Date(ws);we.setDate(we.getDate()+6);return S.log.filter(l=>{const d=U.parseDay(l.date);return d>=ws&&d<=we})}
+const segs=n=>Array.from({length:5},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');
+const isUnread=m=>m.unread&&!S.readLocal[m.id];
+const jobMails=()=>mailsSorted().filter(m=>m.kind!=='other');
+/* A payment request is done when you tick it, or when TWC's payment email arrives that week */
+function payAuto(p){const d=U.parseDay(p),e=new Date(d);e.setDate(e.getDate()+7);return Object.values(S.mails).some(m=>U.isPayMail(m)&&m.ts>=d.getTime()&&m.ts<e.getTime())}
+function payDone(p){return p in S.pay?!!S.pay[p]:payAuto(p)}
+function resultOf(l){const k=U.keyOf(l.co);const j=k&&S.jobs.find(j=>(j.key||U.keyOf(j.name))===k);return j?j.status:'applied'}
+const howOf=l=>l.how||((l.what||'').replace(/^Applied\s*/i,'').replace(/^./,c=>c.toUpperCase()))||'Online';
 function pays(){return U.payDates(S.cfg.firstPay||'2026-12-27',13)}
-function nextPay(){return pays().map(U.parseDay).find(d=>U.daysBetween(today(),d)>=0&&!S.pay[U.ymd(d)])}
+function nextPay(){return pays().map(U.parseDay).find(d=>U.daysBetween(today(),d)>=0&&!payDone(U.ymd(d)))}
 function mailsSorted(){return Object.values(S.mails).sort((a,b)=>b.ts-a.ts)}
 function taskDone(t){return S.tasks[t[0]]??t[2]}
 
 /* ---------- render ---------- */
 function renderHeader(){
  const home=tab==='home';
- $('hdrHome').classList.toggle('hid',!home);$('hdrSub').classList.toggle('hid',home);
+ $('hdrHome').classList.toggle('hid',!home);
  $('title').innerHTML=home?'Unemployed<br>&amp; Dangerous':({email:'Email',jobs:'Jobs',log:'Log'})[tab];
  $('title').style.fontSize=home?'21px':'26px';
- if(!home){$('hdrSub').textContent=tab==='email'?ago(S.lastCheck)+' · updates when you open the app':tab==='jobs'?S.jobs.length+' applications':'Your TWC records'}
  const np=nextPay();
  if(np){const n=U.daysBetween(today(),np);$('payNext').textContent=np.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});$('payWhen').textContent=n===0?'Today!':'in '+n+' day'+(n>1?'s':'')}
  else{$('payNext').textContent='All done';$('payWhen').textContent=''}
- const c=weekLog().length;$('srchCount').textContent=c+' / 5';$('srchBar').style.width=Math.min(100,c*20)+'%';
+ const c=weekLog().length;$('srchCount').textContent=c+' / 5';$('srchSeg').innerHTML=segs(c);
  /* do next */
  const b=U.benefit(S.cfg.wba,earnedOf(wkKey()));let msg;
  if(np&&U.daysBetween(today(),np)===0)msg='Request payment today';
@@ -81,40 +97,45 @@ function renderHome(){
  $('smLeft').textContent=leftAmt>=0?money(leftAmt):money(-leftAmt);$('smLeftLbl').textContent=leftAmt>=0?'left':'over';
  $('smLeft').parentNode.classList.toggle('low',low);
  $('smEarned').textContent=money(Math.round(earned));$('smLimit').textContent='/ '+money(Math.round(lim));
+ $('smLim').textContent=money(Math.round(lim))+' limit';$('smLim').classList.toggle('low',low);
  const N=34,n=lim?Math.min(N,Math.round(earned/lim*N)):0;
  $('smDash').innerHTML=Array.from({length:N},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');$('smDash').classList.toggle('low',low);
  $('smDash').setAttribute('aria-label',Math.round(lim?earned/lim*100:0)+'% of the limit used');
- const days=(gw&&gw.days)||[0,0,0,0,0,0,0],td=new Date().getDay(),top=Math.max(lim,...days);
- $('smDays').innerHTML=days.map((v,i)=>`<div><div class="col"><em>${v>=0.5?esc('$'+Math.round(v)):''}</em><b class="${v?'v':''}" style="height:${v?Math.max(6,v/top*72):4}px" title="${esc(money(v))}"></b></div><span class="${i===td?'today':''}">${'SMTWTFS'[i]}</span></div>`).join('');
+ /* bars are measured against the limit line: a bar touching it = that day alone hit the limit */
+ const days=(gw&&gw.days)||[0,0,0,0,0,0,0],td=new Date().getDay(),H=110;
+ $('smDays').innerHTML=days.map((v,i)=>{const h=v>0?Math.max(3,Math.round(H*Math.min(v/(lim||1),1))):3,amt='$'+Math.round(v),inside=v>0&&h>=30;
+  return `<div><div class="col">${inside?'':`<i class="${v>0?'v':''} ${i>td?'f':''}">${amt}</i>`}<b class="${v>0?'v':''}" style="height:${h}px">${inside?`<em>${amt}</em>`:''}</b></div><span class="${i===td?'today':''}">${'SMTWTFS'[i]}</span></div>`}).join('');
  $('smFrom').textContent=S.gig.id?'From Gig Driver Assist · '+(S.gig.mod?new Date(S.gig.mod).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}):'not read yet'):(S.gig.err||'Connect Google to pull pay from Gig Driver Assist.');
- $('checked1').textContent=ago(S.lastCheck);
- const ms=mailsSorted().filter(m=>m.kind!=='other').slice(0,4);
- $('homeMail').innerHTML=ms.length?ms.map(mailRow).join(''):`<div class="empty">${S.tok?'No job emails yet.':'Connect Gmail in Settings to see job emails here.'}</div>`;
- $('tasks').innerHTML=TASKS.map(t=>{const d=taskDone(t);return `<label class="chk ${d?'done':''}"><input type="checkbox" data-task="${t[0]}" ${d?'checked':''}><span>${esc(t[1])}</span></label>`}).join('');
+ const ms=jobMails().slice(0,3);
+ $('homeMail').innerHTML=ms.length?ms.map(mailRow).join('')+'<button class="more" id="allMail">All emails ›</button>':`<div class="empty">${S.tok?'No job emails yet.':'Connect Gmail in Settings.'}</div>`;
+ const chk=t=>{const d=taskDone(t);return `<label class="chk ${d?'done':''}"><input type="checkbox" data-task="${t[0]}" ${d?'checked':''}><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t[1])}</span></label>`};
+ const open=TASKS.filter(t=>!taskDone(t)),done=TASKS.filter(taskDone);
+ $('tasks').innerHTML=open.length?open.map(chk).join(''):'<div class="empty">All done.</div>';
+ $('tasksDone').innerHTML=done.length?`<button class="done-tg" id="doneTg" aria-expanded="${doneOpen}"><span>Done (${done.length})</span><span>${doneOpen?'▴':'▾'}</span></button>${doneOpen?done.map(chk).join(''):''}`:'';
 }
-function mailRow(m){const href=mailLink(m);return `<a class="row" ${href?`href="${esc(href)}" target="_blank" rel="noopener"`:''}><div class="t"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><span class="pill k-${m.kind}">${KIND[m.kind]}</span><span class="mute">${esc(short(new Date(m.ts)))}</span></div><b style="margin-top:4px">${esc(m.from||m.fromAddr)}</b><span class="mute" style="display:block;font-size:14px">${esc(m.subject||'(no subject)')}</span></div></a>`}
+function mailRow(m){const u=isUnread(m);return `<button class="mrow ${u?'unread':''}" data-mail="${esc(m.id)}">${icon(m.kind)}<div class="t"><div class="l1"><span class="nm">${esc(m.from||m.fromAddr)}</span><span class="dt">${u?'<span class="dot" aria-label="New"></span>':''}${esc(dayLbl(m.ts))}</span></div><div class="sj">${esc(m.subject||'(no subject)')}</div></div></button>`}
+const dayLbl=ts=>{const d=new Date(ts);return U.daysBetween(d,new Date())===0?'Today':short(d)};
 function renderEmail(){
- const all=mailsSorted(),cnt={};all.forEach(m=>cnt[m.kind]=(cnt[m.kind]||0)+1);
- const keys=['all','offer','interview','rejection','applied','twc','other'];
- $('filters').innerHTML=keys.filter(k=>k==='all'||cnt[k]).map(k=>`<button class="chip ${filt===k?'on':''}" data-f="${k}">${k==='all'?'All':KIND[k]} ${k==='all'?all.length:cnt[k]}</button>`).join('');
- const list=all.filter(m=>filt==='all'||m.kind===filt);
- $('mailList').innerHTML=list.length?list.map(mailRow).join(''):`<div class="empty">${S.tok?'Nothing here.':'Connect Gmail in Settings.'}</div>`;
+ const all=jobMails(),list=all.slice(0,mailShow);
+ $('mailList').innerHTML=list.length?list.map(mailRow).join('')+(all.length>mailShow?`<button class="more" id="mailMore">View ${Math.min(10,all.length-mailShow)} more</button>`:''):`<div class="empty">${S.tok?'No job emails yet.':'Connect Gmail in Settings.'}</div>`;
 }
 function renderJobs(){
  const order={offer:0,interview:1,applied:2,hired:3,rejection:4};
  const js=S.jobs.slice().sort((a,b)=>(order[a.status]-order[b.status])||((b.updated||0)-(a.updated||0)));
  $('cApplied').textContent=S.jobs.length;$('cInt').textContent=S.jobs.filter(j=>j.status==='interview').length;$('cRej').textContent=S.jobs.filter(j=>j.status==='rejection').length;
  const kc={applied:'applied',interview:'interview',offer:'offer',rejection:'rejection',hired:'offer'};
- $('jobList').innerHTML=js.length?js.map(j=>`<button class="row" data-job="${esc(j.id)}" style="width:100%;border-left:0;border-right:0;border-bottom:0;background:none;text-align:left;padding:11px 0"><div class="t"><b>${esc(j.name)}</b><span class="mute">${j.updated?esc(short(new Date(j.updated)))+(j.mailId?' · from email':''):'Added by you'}</span></div><span class="pill k-${kc[j.status]}">${STATUS[j.status]}</span></button>`).join(''):'<div class="empty">No jobs yet.</div>';
+ $('jobList').innerHTML=js.length?js.map(j=>`<button class="row" data-job="${esc(j.id)}" style="width:100%;border-left:0;border-right:0;border-bottom:0;background:none;text-align:left;padding:11px 0;color:inherit"><div class="t"><b style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(j.name)}</b>${j.updated?`<span class="mute">${esc(short(new Date(j.updated)))}</span>`:''}</div><span class="res ${kc[j.status]==='offer'?'offer':j.status}">${STATUS[j.status]}</span></button>`).join(''):'<div class="empty">No jobs yet.</div>';
 }
 function renderLog(){
- const wl=weekLog();$('logCount').textContent=wl.length+' / 5';
- const ls=S.log.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,60);
- $('logList').innerHTML=ls.length?ls.map(l=>`<div class="row"><div class="t"><b>${esc(l.co)}</b><span class="mute">${esc(l.what)} · ${esc(nice(U.parseDay(l.date)))}${l.src==='email'?' · from email':''}</span></div>${l.src==='email'?'':`<button class="btn ghost" style="min-height:40px;padding:0 12px" data-del="${esc(l.id)}" aria-label="Delete ${esc(l.co)}">✕</button>`}</div>`).join(''):'<div class="empty">Nothing yet.</div>';
- $('payList').innerHTML=pays().map(p=>{const d=U.parseDay(p),n=U.daysBetween(today(),d),done=!!S.pay[p];return `<label class="chk ${done?'done':''}"><input type="checkbox" data-pay="${p}" ${done?'checked':''}><span style="flex:1">${esc(nice(d))}</span><span class="pill" style="background:${done?'var(--ok)':n===0?'var(--acc)':'var(--soft)'};color:${done||n===0?'#fff':'var(--ink)'}">${done?'Done':n===0?'Today':n>0?'in '+n+' days':'Past'}</span></label>`}).join('');
- const b0=U.benefit(S.cfg.wba,0);$('limitNote').textContent=`Limit ${money(b0.free)} a week to keep your full ${money(+S.cfg.wba)}. Change your weekly amount in Settings.`;
- const weeks=[...new Set([...Object.keys(S.earn),...Object.keys(S.gig.weeks)])].sort().reverse().slice(0,26);
- $('earnList').innerHTML=weeks.length?weeks.map(w=>{const e=earnedOf(w),b=U.benefit(S.cfg.wba,e),d=U.parseDay(w);return `<div class="row"><div class="t"><b>Week of ${esc(short(d))}</b><span class="mute">Earned ${money(e)}</span></div><b class="${b.over?'over':''}">${money(b.pay)} check</b></div>`}).join(''):'<div class="empty">No gig pay yet.</div>';
+ const wl=weekLog(logWk),ws=U.weekStart(new Date());ws.setDate(ws.getDate()+7*logWk);const we=new Date(ws);we.setDate(we.getDate()+6);
+ $('wkLbl').textContent=short(ws)+' – '+(ws.getMonth()===we.getMonth()?we.getDate():short(we));$('wkNext').disabled=logWk>=0;
+ $('logCount').innerHTML=wl.length+' <small>/ 5</small>';$('logSeg').innerHTML=segs(wl.length);
+ const ls=wl.slice().sort((a,b)=>a.date.localeCompare(b.date));
+ $('logList').innerHTML=ls.length?ls.map(l=>{const d=U.parseDay(l.date),r=resultOf(l);return `<button class="lrow" data-log="${esc(l.id)}"><div class="d"><small>${d.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase()}</small><b class="disp">${d.getDate()}</b></div><div class="t"><b>${esc(l.co)}</b><span>${esc([l.title,howOf(l)].filter(Boolean).join(' · '))}</span></div><span class="res ${r}">${r==='rejection'?'Not hired':STATUS[r]}</span></button>`}).join(''):'<div class="empty">No job searches this week.</div>';
+ const pl=pays(),p0=Math.max(0,pl.findIndex(p=>U.daysBetween(today(),U.parseDay(p))>=-6)),pv=pl.slice(p0,p0+payShow);
+ $('payList').innerHTML=pv.map(p=>{const d=U.parseDay(p),n=U.daysBetween(today(),d),done=payDone(p);return `<label class="prow"><input type="checkbox" data-pay="${p}" ${done?'checked':''}><span>${esc(nice(d))}</span><em class="${done?'ok':n===0?'now':n>0&&n<=7?'now':''}">${done?'Done':n===0?'Today':n>0?'in '+n+' days':'Missed?'}</em></label>`}).join('')+(p0+payShow<pl.length?`<button class="more" id="payMore">View ${Math.min(10,pl.length-p0-payShow)} more</button>`:'');
+ const weeks=[...new Set([...Object.keys(S.earn),...Object.keys(S.gig.weeks),wkKey()])].sort().reverse().slice(0,26);
+ $('earnList').innerHTML='<div class="erow h"><span></span><b>Earned</b><b>Check</b></div>'+weeks.map(w=>{const e=earnedOf(w),b=U.benefit(S.cfg.wba,e),d=U.parseDay(w),we=new Date(d);we.setDate(we.getDate()+6);return `<div class="erow"><span>${esc(short(d)+' – '+(d.getMonth()===we.getMonth()?we.getDate():short(we)))}</span><b style="color:${e>0?'var(--int)':'var(--mute)'}">${money(Math.round(e))}</b><b style="color:${b.over?'var(--err)':'var(--ok)'}">${money(Math.round(b.pay))}</b></div>`}).join('');
 }
 function render(){
  ['home','email','jobs','log'].forEach(t=>$('v-'+t).classList.toggle('hid',t!==tab));
@@ -128,31 +149,61 @@ document.querySelector('nav').addEventListener('click',e=>{const b=e.target.clos
 document.addEventListener('change',e=>{
  const t=e.target;
  if(t.dataset.task){S.tasks[t.dataset.task]=t.checked;save();render()}
- else if(t.dataset.pay){S.pay[t.dataset.pay]=t.checked;save();render()}
+ else if(t.dataset.pay){S.pay[t.dataset.pay]=t.checked;save();render()} /* your tap overrides the email */
 });
-$('filters').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){filt=b.dataset.f;renderEmail()}});
+document.addEventListener('click',e=>{
+ const m=e.target.closest('[data-mail]');if(m){openMail(S.mails[m.dataset.mail]);return}
+ if(e.target.closest('#allMail')){tab='email';render();scrollTo(0,0);return}
+ if(e.target.closest('#mailMore')){mailShow+=10;renderEmail();return}
+ if(e.target.closest('#payMore')){payShow+=10;renderLog();return}
+ if(e.target.closest('#doneTg')){doneOpen=!doneOpen;renderHome();return}
+});
+$('srchCard').addEventListener('click',()=>{tab='log';logWk=0;render();scrollTo(0,0)});
+$('wkPrev').addEventListener('click',()=>{logWk--;renderLog()});$('wkNext').addEventListener('click',()=>{if(logWk<0){logWk++;renderLog()}});
+$('tipSide').addEventListener('click',()=>{const b=U.benefit(S.cfg.wba,0);tip(`TWC lets you earn up to ${money(b.free)} a week (25% of your ${money(+S.cfg.wba)} benefit) and still get the full check. Above ${money(b.cap)} the check is $0. Weeks run Sunday to Saturday. A bar that reaches the dotted line means that day alone hit the limit. Pay comes from Gig Driver Assist's backup on Google Drive.`)});
+$('tipLog').addEventListener('click',()=>tip('TWC wants 5 job searches a week (Sunday to Saturday). Application emails add themselves here. Keep this list in case TWC asks to see it.'));
+$('tipPay').addEventListener('click',()=>tip('Request payment every 2 weeks on TWC’s website. Missed the day? Do it Thursday to Saturday that week. Each one checks itself when TWC’s payment email arrives; tap to change it.'));
+$('tipEarn').addEventListener('click',()=>{const b=U.benefit(S.cfg.wba,0);tip(`Earned is your gig pay that week. Check is what TWC should pay for it. Up to ${money(b.free)} earned keeps the full ${money(+S.cfg.wba)}. Change your weekly amount in Settings.`)});
+$('logList').addEventListener('click',e=>{const b=e.target.closest('[data-log]');if(b)logSheet(S.log.find(l=>l.id===b.dataset.log))});
+$('logAdd').addEventListener('click',()=>logSheet(null));
+$('claudeBtn').addEventListener('click',async()=>{
+ const n=weekLog().length;
+ const txt=`Find me ${Math.max(1,5-n)} job${5-n===1?'':'s'} to apply to this week near Fort Worth 76118 that fit my résumé (on my feet: retail, warehouse, grocery, delivery). Apply to the ones you can and tell me which ones need me. I've logged ${n} of 5 job searches this week.`;
+ let ok=false;try{await navigator.clipboard.writeText(txt);ok=true}catch(x){}
+ toast(ok?'Copied. Paste it in the chat and send.':'Opening the chat');
+ setTimeout(()=>{location.href=CHAT},ok?700:0);
+});
 function saveEarn(){const v=parseFloat($('earnHome').value);if(isNaN(v)||v<0){delete S.earn[wkKey()]}else S.earn[wkKey()]=Math.round(v*100)/100;save();render();toast('Saved')}
-$('logForm').addEventListener('submit',e=>{e.preventDefault();const co=$('logCo').value.trim();if(!co)return;S.log.push({id:'l'+Date.now(),date:U.ymd(new Date()),co,what:'Applied online',src:'me'});$('logCo').value='';save();render();toast('Logged')});
-$('logList').addEventListener('click',e=>{const b=e.target.closest('[data-del]');if(!b)return;S.log=S.log.filter(l=>l.id!==b.dataset.del);save();render()});
+function logSheet(l){
+ const isNew=!l;l=l||{id:'l'+Date.now(),date:U.ymd(new Date()),co:'',title:'',how:'Online',src:'me'};
+ const r=resultOf(l);
+ sheet(`<div class="mute" style="font-weight:500">${esc(nice(U.parseDay(l.date)))} · ${esc(howOf(l))}${isNew?'':' · '+esc(r==='rejection'?'Not hired':STATUS[r])}</div>
+ <input class="inp" id="lco" placeholder="Company" aria-label="Company" value="${esc(l.co)}" autocomplete="off" style="margin-top:8px">
+ <input class="inp" id="lti" placeholder="Job title" aria-label="Job title" value="${esc(l.title||'')}" autocomplete="off" style="margin-top:8px">
+ <div style="display:flex;gap:8px;margin-top:14px">${isNew?'':'<button class="btn ghost" id="ldel" style="flex:1;color:var(--err)">Delete</button>'}<button class="btn" id="lsave" style="flex:2">Save</button></div>`);
+ $('lsave').onclick=()=>{const co=$('lco').value.trim();if(!co){toast('Type the company');return}
+  if(isNew)S.log.push({...l,co,title:$('lti').value.trim()});else{const x=S.log.find(y=>y.id===l.id);x.co=co;x.title=$('lti').value.trim()}
+  save();closeSheet();render();toast('Saved')};
+ if(!isNew)$('ldel').onclick=()=>confirmDelete(l.co,()=>{S.log=S.log.filter(y=>y.id!==l.id);save();render();toast('Deleted')});
+}
 $('jobList').addEventListener('click',e=>{const b=e.target.closest('[data-job]');if(b)jobSheet(S.jobs.find(j=>j.id===b.dataset.job))});
 $('addJob').addEventListener('click',()=>jobSheet(null));
 $('setBtn').addEventListener('click',settingsSheet);
 
 function jobSheet(j){
  const isNew=!j;j=j||{id:'j'+Date.now(),name:'',status:'applied'};
- const m=j.mailId&&S.mails[j.mailId];const href=mailLink(m||{thread:j.thread});
+ const m=j.mailId&&S.mails[j.mailId];
  sheet(`<h2>${isNew?'Add job':esc(j.name)}</h2>
  <label class="field"><span>Company and role</span><input class="inp" id="jn" value="${esc(j.name)}" autocomplete="off"></label>
  <label class="field"><span>Status</span><select class="inp" id="js">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}" ${k===j.status?'selected':''}>${v}</option>`).join('')}</select></label>
- ${m?`<p class="mute">Last email: ${esc(m.subject||'')} (${esc(short(new Date(m.ts)))})</p>`:''}
- <div class="btns" style="margin-top:12px"><button class="btn" id="jsave">Save</button>${href?`<a class="btn ghost" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(href)}" target="_blank" rel="noopener">Open email</a>`:''}${isNew?'':'<button class="btn red" id="jdel">Delete</button>'}<button class="btn ghost" id="jx">Cancel</button></div>`);
- $('jx').onclick=closeSheet;
+  <div style="display:flex;gap:8px;margin-top:12px">${isNew?'':'<button class="btn ghost" id="jdel" style="flex:1;color:var(--err)">Delete</button>'}${m?'<button class="btn ghost" id="jmail" style="flex:1">Email</button>':''}<button class="btn" id="jsave" style="flex:2">Save</button></div>`);
+ if(m)$('jmail').onclick=()=>{closeSheet();openMail(m)};
  $('jsave').onclick=()=>{const n=$('jn').value.trim();if(!n){toast('Type the company');return}
   const st=$('js').value;
   if(isNew){S.jobs.push({id:j.id,name:n,key:U.keyOf(n),status:st,updated:Date.now(),manual:true,manualAt:Date.now()})}
   else{const x=S.jobs.find(y=>y.id===j.id);if(x.status!==st){x.manual=true;x.manualAt=Date.now()}x.name=n;x.key=U.keyOf(n);x.status=st}
   save();closeSheet();render()};
- if(!isNew)$('jdel').onclick=()=>{S.jobs=S.jobs.filter(y=>y.id!==j.id);save();closeSheet();render();toast('Deleted')};
+ if(!isNew)$('jdel').onclick=()=>confirmDelete(j.name,()=>{S.jobs=S.jobs.filter(y=>y.id!==j.id);save();render();toast('Deleted')});
 }
 
 function settingsSheet(){
@@ -242,7 +293,7 @@ async function check(force){
   err=errFor({code:'expired'});render();return}
  if(S.tok.scopes&&!/auth\/drive(\s|$)/.test(S.tok.scopes)){err=errFor({code:'drivescope'});render();return}
  if(!force&&Date.now()-S.lastCheck<30000)return;
- busy=true;$('checked1')&&($('checked1').textContent='Checking…');
+ busy=true;
  try{
   const r=await gfetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=60&q='+encodeURIComponent(QUERY));
   const ids=((await r.json()).messages||[]).map(m=>m.id).filter(id=>!S.mails[id]);
@@ -259,6 +310,8 @@ async function check(force){
   }
   if(got.length){const res=U.applyEmails(S.jobs,S.log,got);S.jobs=res.jobs;S.log=res.log;
    const n=res.changes.length;if(n)toast(n===1?(res.changes[0].type==='new'?'New job added: '+res.changes[0].job:res.changes[0].job+' → '+STATUS[res.changes[0].to]):n+' job updates from email')}
+  /* unread state, straight from Gmail every check */
+  try{const u=await gfetch('https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=100&q='+encodeURIComponent(QUERY+' is:unread'));const set=new Set(((await u.json()).messages||[]).map(m=>m.id));Object.values(S.mails).forEach(m=>{m.unread=set.has(m.id)})}catch(x){if(x.code!=='busy')throw x}
   /* keep the newest 300 */
   const all=mailsSorted();if(all.length>300){all.slice(300).forEach(m=>delete S.mails[m.id])}
   await gigSync();
@@ -270,6 +323,42 @@ async function check(force){
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check(true)});
 addEventListener('online',()=>check(true));
+
+/* ---------- open an email inside the app ---------- */
+function b64(s){const bin=atob(String(s||'').replace(/-/g,'+').replace(/_/g,'/'));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new TextDecoder('utf-8').decode(u)}
+function findPart(p,type){if(!p)return null;if(p.mimeType===type&&p.body&&p.body.data)return p;for(const c of p.parts||[]){const f=findPart(c,type);if(f)return f}return null}
+const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'';
+/* Build plain text + links only: no scripts, images, styles or trackers from the email ever run */
+function htmlInto(html,box){
+ const doc=new DOMParser().parseFromString(html,'text/html');doc.querySelectorAll('script,style,head,title,img,svg,iframe,object').forEach(x=>x.remove());
+ const BLOCK=/^(P|DIV|BR|TR|LI|H[1-6]|TABLE|UL|OL|SECTION|ARTICLE|HEADER|FOOTER|BLOCKQUOTE|HR)$/;let out=[];
+ const walk=n=>{for(const c of n.childNodes){if(c.nodeType===3){out.push(document.createTextNode(c.nodeValue.replace(/\s+/g,' ')))}
+  else if(c.nodeType===1){if(c.tagName==='A'&&safeUrl(c.getAttribute('href'))){const a=document.createElement('a');a.href=c.getAttribute('href');a.target='_blank';a.rel='noopener noreferrer';a.textContent=(c.textContent||'').replace(/\s+/g,' ').trim()||'Link';out.push(a)}
+   else{const b=BLOCK.test(c.tagName);if(b)out.push(document.createTextNode('\n'));walk(c);if(b)out.push(document.createTextNode('\n'))}}}};
+ walk(doc.body||doc);
+ box.textContent='';out.forEach(x=>box.appendChild(x));
+ box.innerHTML=box.innerHTML.replace(/(\s*\n\s*){3,}/g,'\n\n').replace(/^\s+/,'');
+}
+function textInto(t,box){box.textContent='';String(t).replace(/\r/g,'').split(/(https?:\/\/[^\s<>"]+)/).forEach((x,i)=>{if(i%2){const a=document.createElement('a');a.href=x;a.target='_blank';a.rel='noopener noreferrer';a.textContent=x.length>60?x.slice(0,57)+'…':x;box.appendChild(a)}else box.appendChild(document.createTextNode(x))})}
+async function openMail(m){
+ if(!m)return;S.readLocal[m.id]=true;save(true);
+ const v=$('mv');
+ v.innerHTML=`<div class="top"><button class="icon-btn" id="mvBack" aria-label="Back"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button><span style="color:#9fbaff">${icon(m.kind)}</span>${mailLink(m)?`<a href="${esc(mailLink(m))}" target="_blank" rel="noopener">Open in Gmail</a>`:''}</div>
+ <div style="padding:16px 18px 0"><h2>${esc(m.subject||'(no subject)')}</h2><div class="meta"><b>${esc(m.from||m.fromAddr)}</b><span class="mute">${esc(new Date(m.ts).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</span></div></div>
+ <div class="body" id="mvBody"><span class="mute">Loading…</span></div>`;
+ v.classList.remove('hid');document.body.style.overflow='hidden';history.pushState({mv:1},'');
+ $('mvBack').onclick=()=>history.back();
+ const box=$('mvBody');
+ try{
+  if(!tokOk())throw {code:'expired'};
+  const j=await (await gfetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=full`)).json();
+  if($('mvBody')!==box)return;
+  const h=findPart(j.payload,'text/html'),t=findPart(j.payload,'text/plain');
+  if(h)htmlInto(b64(h.body.data),box);else if(t)textInto(b64(t.body.data),box);else textInto(m.snippet||'',box);
+ }catch(x){if($('mvBody')===box){textInto(m.snippet||'',box);const e=document.createElement('div');e.className='mute';e.style.marginTop='12px';e.textContent='Couldn’t load the full email: '+errFor(x).msg;box.appendChild(e)}}
+ render();
+}
+function closeMail(){$('mv').classList.add('hid');$('mv').innerHTML='';document.body.style.overflow=''}
 
 /* ---------- Gig Driver Assist pay, from its Drive backup ---------- */
 async function gigSync(){
@@ -329,6 +418,6 @@ async function driveRestore(){
 
 /* ---------- start ---------- */
 takeToken();render();check(true);
-setInterval(()=>{if(document.visibilityState==='visible'){renderHeader();if(tab==='email')renderHeader()}},60000);
+setInterval(()=>{if(document.visibilityState==='visible')renderHeader()},60000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
