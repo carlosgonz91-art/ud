@@ -1,7 +1,7 @@
 /* Unemployed & Dangerous app */
 (function(){
 'use strict';
-const VERSION='1.3.0';
+const VERSION='1.3.1';
 const U=window.UD,$=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nice=d=>d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -85,7 +85,7 @@ function renderHome(){
  $('smDash').innerHTML=Array.from({length:N},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('');$('smDash').classList.toggle('low',low);
  $('smDash').setAttribute('aria-label',Math.round(lim?earned/lim*100:0)+'% of the limit used');
  const days=(gw&&gw.days)||[0,0,0,0,0,0,0],td=new Date().getDay(),top=Math.max(lim,...days);
- $('smDays').innerHTML=days.map((v,i)=>`<div><div class="col"><b class="${v?'v':''}" style="height:${v?Math.max(6,v/top*90):4}px" title="${esc(money(v))}"></b></div><span class="${i===td?'today':''}">${'SMTWTFS'[i]}</span></div>`).join('');
+ $('smDays').innerHTML=days.map((v,i)=>`<div><div class="col"><em>${v>=0.5?esc('$'+Math.round(v)):''}</em><b class="${v?'v':''}" style="height:${v?Math.max(6,v/top*72):4}px" title="${esc(money(v))}"></b></div><span class="${i===td?'today':''}">${'SMTWTFS'[i]}</span></div>`).join('');
  $('smFrom').textContent=S.gig.id?'From Gig Driver Assist · '+(S.gig.mod?new Date(S.gig.mod).toLocaleString('en-US',{weekday:'short',hour:'numeric',minute:'2-digit'}):'not read yet'):(S.gig.err||'Connect Google to pull pay from Gig Driver Assist.');
  $('checked1').textContent=ago(S.lastCheck);
  const ms=mailsSorted().filter(m=>m.kind!=='other').slice(0,4);
@@ -186,10 +186,11 @@ function settingsSheet(){
 
 /* ---------- Google sign-in (same redirect flow as HomeBudget) ---------- */
 function tokOk(){return S.tok&&S.tok.exp>Date.now()+60000}
-function signIn(){
+function signIn(silent){
  const st=Math.random().toString(36).slice(2);try{sessionStorage.setItem('ud-st',st)}catch(e){}
  const q={client_id:S.cfg.cid,redirect_uri:HOME,response_type:'token',scope:SCOPES,include_granted_scopes:'true',state:st};
  if(S.cfg.email)q.login_hint=S.cfg.email;
+ if(silent===true&&S.cfg.email){q.prompt='none';try{localStorage.setItem('ud-silent',String(Date.now()))}catch(e){}}
  location.href='https://accounts.google.com/o/oauth2/v2/auth?'+new URLSearchParams(q);
 }
 function takeToken(){
@@ -198,7 +199,7 @@ function takeToken(){
  if(p.get('access_token')||p.get('error')){
   history.replaceState(null,'',location.pathname+location.search);
   let st='';try{st=sessionStorage.getItem('ud-st')||''}catch(e){}
-  if(p.get('error')){err={short:'Connect Gmail',msg:p.get('error')==='access_denied'?'Gmail access was not allowed':'Google sign-in failed',btn:'Try again',fix:signIn};return}
+  if(p.get('error')){const e=p.get('error');err=/interaction_required|login_required|consent_required|account_selection_required/.test(e)?{short:'Sign in to Gmail',msg:'Gmail sign-in expired',btn:'Sign in again',fix:signIn}:{short:'Connect Gmail',msg:e==='access_denied'?'Gmail access was not allowed':'Google sign-in failed',btn:'Try again',fix:signIn};return}
   if(st&&p.get('state')!==st){err={short:'Connect Gmail',msg:'Sign-in didn’t match. Try again',btn:'Sign in',fix:signIn};return}
   const scopes=p.get('scope')||'';
   S.tok={t:p.get('access_token'),exp:Date.now()+(+p.get('expires_in')||3600)*1000,scopes};save();
@@ -235,7 +236,10 @@ function errFor(e){
 async function check(force){
  if(busy)return;
  if(!S.cfg.cid)S.cfg.cid=fresh().cfg.cid;if(!S.tok){err=errFor({code:'nocid'});render();return}
- if(!tokOk()){err=errFor({code:'expired'});render();return}
+ if(!tokOk()){
+  let last=0;try{last=+localStorage.getItem('ud-silent')||0}catch(e){}
+  if(S.cfg.email&&navigator.onLine&&document.visibilityState==='visible'&&Date.now()-last>20*60e3){signIn(true);return}
+  err=errFor({code:'expired'});render();return}
  if(S.tok.scopes&&!/auth\/drive(\s|$)/.test(S.tok.scopes)){err=errFor({code:'drivescope'});render();return}
  if(!force&&Date.now()-S.lastCheck<30000)return;
  busy=true;$('checked1')&&($('checked1').textContent='Checking…');
