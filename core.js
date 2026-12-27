@@ -65,6 +65,9 @@ function titleOf(m){
  return t;
 }
 /* A TWC email confirming a payment request */
+/* Employer website for the log (TWC accepts an Internet address): skip job-site senders */
+function siteOf(m){const d=((m.fromAddr||'').split('@')[1]||'').toLowerCase().replace(/^(mail|email|e|careers?|jobs|hr|recruiting|talent|notifications?|em|mg)\./,'');
+ if(!d||/(myworkday|workday|icims|paradox|taleo|successfactors|greenhouse|lever|smartrecruiters|jobvite|ultipro|ukg|adp|indeed|linkedin|ziprecruiter|gmail|outlook|yahoo)\./.test(d))return '';return d}
 const isPayMail=m=>m.kind==='twc'&&/payment request|request(ed)?\s+(for\s+)?(benefit\s+)?payment|benefit payment|payment (has been|was) (issued|processed|received)/i.test((m.subject||'')+' '+(m.snippet||''));
 const RANK={applied:1,interview:2,offer:3,rejection:3,hired:4};
 
@@ -92,7 +95,7 @@ function applyEmails(jobs,log,mails){
   }
   if(k==='applied'&&!log.some(l=>l.mailId===m.id)){
    const d=new Date(m.ts);
-   log.push({id:'m'+m.id,date:ymd(d),co:companyOf(m)||m.subject||'Application',title:titleOf(m),how:'Online',mailId:m.id,thread:m.thread,src:'email'});
+   log.push({id:'m'+m.id,date:ymd(d),co:companyOf(m)||m.subject||'Application',title:titleOf(m),how:'Online',act:'Applied online',addr:siteOf(m),mailId:m.id,thread:m.thread,src:'email'});
   }
  }
  return {jobs,log,changes};
@@ -110,6 +113,6 @@ function gigWeeks(csv){
  for(const j of Object.values(jobs)){const k=ymd(weekStart(new Date(j.ts)));const w=weeks[k]||(weeks[k]={total:0,jobs:0,apps:{},days:[0,0,0,0,0,0,0]});const dw=new Date(j.ts).getDay();w.days[dw]=Math.round((w.days[dw]+j.amt)*100)/100;w.total=Math.round((w.total+j.amt)*100)/100;w.jobs++;w.apps[j.app]=Math.round(((w.apps[j.app]||0)+j.amt)*100)/100}
  return weeks;
 }
-const api={titleOf,isPayMail,gigWeeks,pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};
+const api={siteOf,titleOf,isPayMail,gigWeeks,pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};
 if(typeof module!=='undefined')module.exports=api;else root.UD=api;
 })(this);

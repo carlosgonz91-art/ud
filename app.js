@@ -1,7 +1,7 @@
 /* Unemployed & Dangerous app */
 (function(){
 'use strict';
-const VERSION='1.4.0';
+const VERSION='1.5.0';
 const U=window.UD,$=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nice=d=>d.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
@@ -14,8 +14,10 @@ const QUERY='newer_than:90d -category:promotions -category:social (from:twc.stat
 
 const TASKS=[
  ['file','File unemployment claim',true],['dd','Set up direct deposit',true],['wit','Register on WorkInTexas',true],['res','Upload résumé',true],['cb','Send TWC callback request',true],
- ['call','Answer TWC callback',false],['stub','Get last pay stub from DTCC',false],['letter','Watch mailbox for TWC letter',false],['wba','Add weekly amount to Settings',false],
- ['term','Find termination + policy emails',false],['resext','Extend résumé before Mar 18',false]
+ ['letter','Get TWC letter',true],['wba','Weekly amount in app ($619)',true],
+ ['pin','Make Tele-Serv PIN (press 4)',false],['call','Answer TWC callback',false],['stub','Get last pay stub from DTCC',false],['resea','Watch RESEA video (WIT)',false],
+ ['ec','Turn on TWC online mail in UBS',false],['tax','Decide: 10% tax withholding',false],
+ ['term','Find termination + policy emails',false],['wage75','Feb 7: lower pay ask to 75%',false],['resext','Extend résumé before Mar 18',false]
 ];
 const SEED_JOBS=[
  ['Costco Arlington (2025-23203)','applied'],['Costco Southlake (2026-51122)','applied'],["Sam's Club (27 jobs)",'applied'],
@@ -29,8 +31,8 @@ const icon=k=>`<svg class="ic ic-${k}" width="22" height="22" viewBox="0 0 24 24
 
 /* ---------- state ---------- */
 let S=load();
-function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],readLocal:{},jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{bkFolder:null,cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:605,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:'',gig:{id:'',mod:'',weeks:{},at:0,err:''}}}
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1){const f=fresh();return{...f,...d,cfg:{...f.cfg,...(d.cfg||{})},gig:{...f.gig,...(d.gig||{})}}}}catch(e){}return fresh()}
+function fresh(){return{v:1,tasks:{},pay:{},earn:{},log:[],readLocal:{},jobs:SEED_JOBS.map(([n,s],i)=>({id:'s'+i,name:n,key:U.keyOf(n),status:s,updated:0})),mails:{},seen:{},cfg:{bkFolder:null,cid:'936932502757-ge9nvaifu671i2cb7v46mec3lc65sldh.apps.googleusercontent.com',wba:619,max:16094,firstPay:'2026-12-27',email:''},tok:null,lastCheck:0,driveId:'',gig:{id:'',mod:'',weeks:{},at:0,err:''}}}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.v===1){if(d.cfg&&+d.cfg.wba===605)d.cfg.wba=619; /* TWC letter Dec 21: $619 */const f=fresh();return{...f,...d,cfg:{...f.cfg,...(d.cfg||{})},gig:{...f.gig,...(d.gig||{})}}}}catch(e){}return fresh()}
 function save(quiet){if(!quiet)S.dirty=Date.now();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Phone storage is full. Make a backup.')}}
 
 /* ---------- ui helpers ---------- */
@@ -62,7 +64,14 @@ const jobMails=()=>mailsSorted().filter(m=>m.kind!=='other');
 /* A payment request is done when you tick it, or when TWC's payment email arrives that week */
 function payAuto(p){const d=U.parseDay(p),e=new Date(d);e.setDate(e.getDate()+7);return Object.values(S.mails).some(m=>U.isPayMail(m)&&m.ts>=d.getTime()&&m.ts<e.getTime())}
 function payDone(p){return p in S.pay?!!S.pay[p]:payAuto(p)}
-function resultOf(l){const k=U.keyOf(l.co);const j=k&&S.jobs.find(j=>(j.key||U.keyOf(j.name))===k);return j?j.status:'applied'}
+function jobResult(l){const k=U.keyOf(l.co);const j=k&&S.jobs.find(j=>(j.key||U.keyOf(j.name))===k);return j?j.status:'applied'}
+/* TWC's results: Hired (start date), Not hiring, Application filed, Other */
+const RES={filed:'Applied',hired:'Hired',nothiring:'Not hiring',other:'Other'};
+function resultOf(l){if(l.res)return l.res;return ({applied:'filed',hired:'hired',rejection:'nothiring',interview:'other',offer:'other'})[jobResult(l)]||'filed'}
+function resultTxt(l){const r=resultOf(l);if(r==='other')return l.resNote||STATUS[jobResult(l)]||'Other';if(r==='hired'&&l.start)return 'Hired · starts '+short(U.parseDay(l.start));return RES[r]}
+const resCls=l=>{const r=resultOf(l);return r==='hired'?'hired':r==='nothiring'?'rejection':r==='other'?(jobResult(l)==='offer'?'offer':'interview'):'applied'};
+const ACTS=['Applied online','Applied in person','Submitted résumé','Interviewed','Job fair','Searched WorkInTexas','Workforce Solutions visit','Other'];
+const actOf=l=>l.act||(howOf(l)==='In person'?'Applied in person':'Applied online');
 const howOf=l=>l.how||((l.what||'').replace(/^Applied\s*/i,'').replace(/^./,c=>c.toUpperCase()))||'Online';
 function pays(){return U.payDates(S.cfg.firstPay||'2026-12-27',13)}
 function nextPay(){return pays().map(U.parseDay).find(d=>U.daysBetween(today(),d)>=0&&!payDone(U.ymd(d)))}
@@ -131,9 +140,10 @@ function renderLog(){
  $('wkLbl').textContent=short(ws)+' – '+(ws.getMonth()===we.getMonth()?we.getDate():short(we));$('wkNext').disabled=logWk>=0;
  $('logCount').innerHTML=wl.length+' <small>/ 5</small>';$('logSeg').innerHTML=segs(wl.length);
  const ls=wl.slice().sort((a,b)=>a.date.localeCompare(b.date));
- $('logList').innerHTML=ls.length?ls.map(l=>{const d=U.parseDay(l.date),r=resultOf(l);return `<button class="lrow" data-log="${esc(l.id)}"><div class="d"><small>${d.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase()}</small><b class="disp">${d.getDate()}</b></div><div class="t"><b>${esc(l.co)}</b><span>${esc([l.title,howOf(l)].filter(Boolean).join(' · '))}</span></div><span class="res ${r}">${r==='rejection'?'Not hired':STATUS[r]}</span></button>`}).join(''):'<div class="empty">No job searches this week.</div>';
+ $('logList').innerHTML=ls.length?ls.map(l=>{const d=U.parseDay(l.date);return `<button class="lrow" data-log="${esc(l.id)}"><div class="d"><small>${d.toLocaleDateString('en-US',{weekday:'short'}).toUpperCase()}</small><b class="disp">${d.getDate()}</b></div><div class="t"><b>${esc(l.co)}</b><span>${esc([l.title,actOf(l).replace(/^Applied /,'').replace(/^./,c=>c.toUpperCase())].filter(Boolean).join(' · '))}</span></div><span class="res ${resCls(l)}">${esc(resultTxt(l))}</span></button>`}).join(''):'<div class="empty">No job searches this week.</div>';
  const pl=pays(),p0=Math.max(0,pl.findIndex(p=>U.daysBetween(today(),U.parseDay(p))>=-6)),pv=pl.slice(p0,p0+payShow);
  $('payList').innerHTML=pv.map(p=>{const d=U.parseDay(p),n=U.daysBetween(today(),d),done=payDone(p);return `<label class="prow"><input type="checkbox" data-pay="${p}" ${done?'checked':''}><span>${esc(nice(d))}</span><em class="${done?'ok':n===0?'now':n>0&&n<=7?'now':''}">${done?'Done':n===0?'Today':n>0?'in '+n+' days':'Missed?'}</em></label>`}).join('')+(p0+payShow<pl.length?`<button class="more" id="payMore">View ${Math.min(10,pl.length-p0-payShow)} more</button>`:'');
+ const b0=U.benefit(S.cfg.wba,0);$('clWba').textContent=money(+S.cfg.wba);$('clLim').textContent=money(b0.free);$('clMax').textContent=money(+S.cfg.max||16094);
  const weeks=[...new Set([...Object.keys(S.earn),...Object.keys(S.gig.weeks),wkKey()])].sort().reverse().slice(0,26);
  $('earnList').innerHTML='<div class="erow h"><span></span><b>Earned</b><b>Check</b></div>'+weeks.map(w=>{const e=earnedOf(w),b=U.benefit(S.cfg.wba,e),d=U.parseDay(w),we=new Date(d);we.setDate(we.getDate()+6);return `<div class="erow"><span>${esc(short(d)+' – '+(d.getMonth()===we.getMonth()?we.getDate():short(we)))}</span><b style="color:${e>0?'var(--int)':'var(--mute)'}">${money(Math.round(e))}</b><b style="color:${b.over?'var(--err)':'var(--ok)'}">${money(Math.round(b.pay))}</b></div>`}).join('');
 }
@@ -161,8 +171,10 @@ document.addEventListener('click',e=>{
 $('srchCard').addEventListener('click',()=>{tab='log';logWk=0;render();scrollTo(0,0)});
 $('wkPrev').addEventListener('click',()=>{logWk--;renderLog()});$('wkNext').addEventListener('click',()=>{if(logWk<0){logWk++;renderLog()}});
 $('tipSide').addEventListener('click',()=>{const b=U.benefit(S.cfg.wba,0);tip(`TWC lets you earn up to ${money(b.free)} a week (25% of your ${money(+S.cfg.wba)} benefit) and still get the full check. Above ${money(b.cap)} the check is $0. Weeks run Sunday to Saturday. A bar that reaches the dotted line means that day alone hit the limit. Pay comes from Gig Driver Assist's backup on Google Drive.`)});
-$('tipLog').addEventListener('click',()=>tip('TWC wants 5 job searches a week (Sunday to Saturday). Application emails add themselves here. Keep this list in case TWC asks to see it.'));
-$('tipPay').addEventListener('click',()=>tip('Request payment every 2 weeks on TWC’s website. Missed the day? Do it Thursday to Saturday that week. Each one checks itself when TWC’s payment email arrives; tap to change it.'));
+$('tipLog').addEventListener('click',()=>tip('TWC wants 5 job searches a week (Sunday to Saturday), starting Dec 20. Application emails add themselves here. TWC can ask for this log up to 2 years after your claim started: tap the printer icon to get the week in TWC’s form and print or save it as PDF.'));
+$('tipPay').addEventListener('click',()=>tip('Every other Sunday. Online any time at <b>ui.texasworkforce.org</b> → Payment Request (after 6 p.m. counts as next business day). Or Tele-Serv <a href="tel:18005588321"><b>800-558-8321</b></a>, 7 a.m.–6 p.m., press 1, then 1. Missed Sunday? Do it Wed–Fri that week. Have ready: PIN, gross pay and hours for each week, and job searches per week. Each one checks itself when TWC’s payment email arrives; tap to change it.'));
+$('tipClaim').addEventListener('click',()=>tip('From your TWC letter mailed Dec 21. TWC holds your first payable week (waiting week) and pays it later, after you’ve been paid 2 weeks and then get a full-time job or use up your benefits. Benefits are taxable: you get a 1099-G in January. You can have 10% withheld in UBS or Tele-Serv. After week 8, you must accept jobs paying 75% of your old pay. Report every job and gross pay; going back full-time ends the claim.'));
+$('logPrint').addEventListener('click',printWeek);
 $('tipEarn').addEventListener('click',()=>{const b=U.benefit(S.cfg.wba,0);tip(`Earned is your gig pay that week. Check is what TWC should pay for it. Up to ${money(b.free)} earned keeps the full ${money(+S.cfg.wba)}. Change your weekly amount in Settings.`)});
 $('logList').addEventListener('click',e=>{const b=e.target.closest('[data-log]');if(b)logSheet(S.log.find(l=>l.id===b.dataset.log))});
 $('logAdd').addEventListener('click',()=>logSheet(null));
@@ -175,16 +187,38 @@ $('claudeBtn').addEventListener('click',async()=>{
 });
 function saveEarn(){const v=parseFloat($('earnHome').value);if(isNaN(v)||v<0){delete S.earn[wkKey()]}else S.earn[wkKey()]=Math.round(v*100)/100;save();render();toast('Saved')}
 function logSheet(l){
- const isNew=!l;l=l||{id:'l'+Date.now(),date:U.ymd(new Date()),co:'',title:'',how:'Online',src:'me'};
- const r=resultOf(l);
- sheet(`<div class="mute" style="font-weight:500">${esc(nice(U.parseDay(l.date)))} · ${esc(howOf(l))}${isNew?'':' · '+esc(r==='rejection'?'Not hired':STATUS[r])}</div>
- <input class="inp" id="lco" placeholder="Company" aria-label="Company" value="${esc(l.co)}" autocomplete="off" style="margin-top:8px">
- <input class="inp" id="lti" placeholder="Job title" aria-label="Job title" value="${esc(l.title||'')}" autocomplete="off" style="margin-top:8px">
- <div style="display:flex;gap:8px;margin-top:14px">${isNew?'':'<button class="btn ghost" id="ldel" style="flex:1;color:var(--err)">Delete</button>'}<button class="btn" id="lsave" style="flex:2">Save</button></div>`);
- $('lsave').onclick=()=>{const co=$('lco').value.trim();if(!co){toast('Type the company');return}
-  if(isNew)S.log.push({...l,co,title:$('lti').value.trim()});else{const x=S.log.find(y=>y.id===l.id);x.co=co;x.title=$('lti').value.trim()}
-  save();closeSheet();render();toast('Saved')};
+ const isNew=!l;l=l||{id:'l'+Date.now(),date:U.ymd(new Date()),co:'',title:'',act:'Applied online',src:'me'};
+ const r=resultOf(l),f=(id,ph,v,t)=>`<input class="inp" id="${id}" placeholder="${ph}" aria-label="${ph}" value="${esc(v||'')}" autocomplete="off" ${t?`type="${t}"`:''}>`;
+ const more=l.addr||l.city||l.phone||l.person||l.cmail;
+ sheet(`<div class="g2">${f('ldt','Date',l.date,'date')}<select class="inp" id="lact" aria-label="Work search activity">${ACTS.map(a=>`<option ${a===actOf(l)?'selected':''}>${a}</option>`).join('')}</select></div>
+ <div class="g2">${f('lco','Employer',l.co)}${f('lti','Type of job',l.title)}</div>
+ <div class="g2"><select class="inp" id="lres" aria-label="Result">${Object.entries(RES).map(([k,v])=>`<option value="${k}" ${k===r?'selected':''}>${v==='Applied'?'Application filed':v}</option>`).join('')}</select><span id="lresx">${r==='hired'?f('lst','Start date',l.start,'date'):r==='other'?f('lrn','What happened',l.resNote||STATUS[jobResult(l)]):''}</span></div>
+ <details ${more?'open':''} style="margin-top:8px"><summary class="mute" style="min-height:36px;display:flex;align-items:center;font-weight:700">Address, phone, contact</summary>
+  ${f('lad','Street or website',l.addr)}<div class="g2">${f('lci','City, State, Zip',l.city)}${f('lph','Phone',l.phone,'tel')}</div><div class="g2">${f('lpe','Person contacted',l.person)}${f('lem','Their email',l.cmail,'email')}</div></details>
+ <div style="display:flex;gap:8px;margin-top:12px">${isNew?'':'<button class="btn ghost" id="ldel" style="flex:1;color:var(--err)">Delete</button>'}<button class="btn" id="lsave" style="flex:2">Save</button></div>`);
+ $('lres').onchange=()=>{const v=$('lres').value;$('lresx').innerHTML=v==='hired'?f('lst','Start date','','date'):v==='other'?f('lrn','What happened',''):''};
+ const val=id=>$(id)?$(id).value.trim():'';
+ $('lsave').onclick=()=>{const co=val('lco');if(!co){toast('Type the employer');return}
+  const x=isNew?{...l}:S.log.find(y=>y.id===l.id),rv=$('lres').value,auto=({applied:'filed',hired:'hired',rejection:'nothiring',interview:'other',offer:'other'})[jobResult(l)]||'filed';
+  Object.assign(x,{date:val('ldt')||l.date,act:$('lact').value,co,title:val('lti'),addr:val('lad'),city:val('lci'),phone:val('lph'),person:val('lpe'),cmail:val('lem'),start:val('lst'),resNote:val('lrn')});
+  if(rv!==auto||val('lrn')||val('lst'))x.res=rv;else delete x.res;
+  if(isNew)S.log.push(x);save();closeSheet();render();toast('Saved')};
  if(!isNew)$('ldel').onclick=()=>confirmDelete(l.co,()=>{S.log=S.log.filter(y=>y.id!==l.id);save();render();toast('Deleted')});
+}
+/* The week in TWC's Work Search Activity Log format, ready to print or save as PDF if TWC asks for it */
+function printWeek(){
+ const ws=U.weekStart(new Date());ws.setDate(ws.getDate()+7*logWk);const we=new Date(ws);we.setDate(we.getDate()+6);
+ const ls=weekLog(logWk).slice().sort((a,b)=>a.date.localeCompare(b.date)),ck=(on,t)=>`${on?'☒':'☐'} ${t}`;
+ const rows=ls.map(l=>{const r=resultOf(l);return `<tr><td><b>Date:</b> ${esc(nice(U.parseDay(l.date)))}<br><b>Activity:</b> ${esc(actOf(l))}<br><b>Type of job:</b> ${esc(l.title||'')}</td>
+  <td><b>Name:</b> ${esc(l.co)}<br><b>Address:</b> ${esc(l.addr||'')}<br><b>City, State, Zip:</b> ${esc(l.city||'')}<br><b>Phone:</b> ${esc(l.phone||'')}</td>
+  <td><b>Person contacted:</b> ${esc(l.person||'')}<br>${ck(false,'By mail')}<br>${ck(!!l.cmail||l.src==='email',' E-mail: '+esc(l.cmail||''))}<br>${ck(false,'Fax')}</td>
+  <td>${ck(r==='hired','Hired')} &nbsp; ${ck(r==='nothiring','Not hiring')}<br>Start date: ${l.start?esc(nice(U.parseDay(l.start))):''}<br>${ck(r==='filed','Application filed')}<br>${ck(r==='other','Other: '+(r==='other'?esc(resultTxt(l)):''))}</td></tr>`}).join('');
+ const html=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TWC Work Search Log ${esc(U.ymd(ws))}</title><style>body{font:12px/1.4 Arial,sans-serif;margin:16px;color:#000}h1{font-size:16px;text-align:center;margin:0 0 10px}.top{display:flex;flex-wrap:wrap;gap:6px 24px;margin-bottom:10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:6px;vertical-align:top;text-align:left}th{background:#eee}button{font-size:16px;padding:10px 16px;margin:0 0 12px}@media print{button{display:none}}</style></head><body>
+ <button onclick="print()">Print / Save as PDF</button><h1>The Texas Workforce Commission Work Search Activity Log</h1>
+ <div class="top"><span><b>Name:</b> Carlos F Martinez Leleux</span><span><b>Week of:</b> ${esc(nice(ws))} to ${esc(nice(we))}</span><span><b>Number of required searches:</b> 5</span><span><b>Done:</b> ${ls.length}</span></div>
+ <table><tr><th>Date, Description of Work Search</th><th>Name, Location and Telephone Number of Employer</th><th>Contact Information</th><th>Results</th></tr>${rows||'<tr><td colspan="4">No job searches this week.</td></tr>'}</table>
+ <p style="font-size:11px">Keep for your records. Submit to TWC only if asked, at twc.texas.gov/uidocs.</p></body></html>`;
+ const w=window.open('','_blank');if(!w){toast('Allow pop-ups to open the log');return}w.document.write(html);w.document.close();
 }
 $('jobList').addEventListener('click',e=>{const b=e.target.closest('[data-job]');if(b)jobSheet(S.jobs.find(j=>j.id===b.dataset.job))});
 $('addJob').addEventListener('click',()=>jobSheet(null));

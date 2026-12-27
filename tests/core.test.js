@@ -49,4 +49,5 @@ eq(tm('Shipped','','Amazon'),'','no title');
 eq(U.isPayMail({kind:'twc',subject:'Payment Request Received',snippet:''}),true,'pay mail');
 eq(U.isPayMail({kind:'twc',subject:'Welcome to WorkInTexas',snippet:''}),false,'not pay mail');
 eq(U.isPayMail({kind:'applied',subject:'Payment request',snippet:''}),false,'pay only twc');
+eq(U.siteOf({fromAddr:'no-reply@careers.costco.com'}),'costco.com','site');eq(U.siteOf({fromAddr:'target@myworkday.com'}),'','ats site');
 console.log(pass+' passed, '+fail+' failed');process.exit(fail?1:0);
