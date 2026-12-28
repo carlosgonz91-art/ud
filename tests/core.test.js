@@ -50,4 +50,18 @@ eq(U.isPayMail({kind:'twc',subject:'Payment Request Received',snippet:''}),true,
 eq(U.isPayMail({kind:'twc',subject:'Welcome to WorkInTexas',snippet:''}),false,'not pay mail');
 eq(U.isPayMail({kind:'applied',subject:'Payment request',snippet:''}),false,'pay only twc');
 eq(U.siteOf({fromAddr:'no-reply@careers.costco.com'}),'costco.com','site');eq(U.siteOf({fromAddr:'target@myworkday.com'}),'','ats site');
+
+/* mergeSeed */
+{
+ const U2=U;
+ const log=[{id:'m1',date:'2026-12-27',co:'The Home Depot',src:'email',title:''},{id:'u1',date:'2026-12-27',co:'Goodwill',phone:'111',src:'manual'}];
+ const seed=[{id:'seed0',date:'2026-12-27',co:'Home Depot #0540',addr:'6501 NE Loop 820',phone:'817'},{id:'seed1',date:'2026-12-27',co:'Goodwill',phone:'222',addr:'7201'},{id:'seed2',date:'2026-11-25',co:'Costco',title:'A'},{id:'seed3',date:'2026-11-25',co:'Costco',title:'B'}];
+ const out=U2.mergeSeed(log,seed);
+ eq(!!(out.length===4),true,'merge count '+out.length);
+ const hd=out.find(l=>l.id==='m1');eq(!!(hd.addr==='6501 NE Loop 820'&&hd.co==='Home Depot #0540'),true,'email row filled');
+ const gw=out.find(l=>l.id==='u1');eq(!!(gw.phone==='111'&&gw.addr==='7201'),true,'user edit kept, blanks filled');
+ eq(!!(out.filter(l=>/^seed/.test(l.id)).length===2),true,'two costco rows added');
+ eq(!!(U2.mergeSeed(out,seed).length===4),true,'idempotent');
+ 
+}
 console.log(pass+' passed, '+fail+' failed');process.exit(fail?1:0);

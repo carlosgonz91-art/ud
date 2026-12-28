@@ -113,6 +113,20 @@ function gigWeeks(csv){
  for(const j of Object.values(jobs)){const k=ymd(weekStart(new Date(j.ts)));const w=weeks[k]||(weeks[k]={total:0,jobs:0,apps:{},days:[0,0,0,0,0,0,0]});const dw=new Date(j.ts).getDay();w.days[dw]=Math.round((w.days[dw]+j.amt)*100)/100;w.total=Math.round((w.total+j.amt)*100)/100;w.jobs++;w.apps[j.app]=Math.round(((w.apps[j.app]||0)+j.amt)*100)/100}
  return weeks;
 }
-const api={siteOf,titleOf,isPayMail,gigWeeks,pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};
+
+/* Add known job searches to the log once. A seed row that matches an email-made row (same company, within a day)
+   only fills that row's empty fields; your own edits are never overwritten. Each existing row is used once. */
+function mergeSeed(log,seed){
+ log=log.map(l=>({...l}));const used=new Set();
+ for(const s of seed){
+  if(log.some(l=>l.id===s.id))continue;
+  const k=keyOf(s.co),sd=parseDay(s.date);
+  const hit=log.find(l=>!used.has(l.id)&&!String(l.id).startsWith('seed')&&keyOf(l.co)===k&&Math.abs(daysBetween(parseDay(l.date),sd))<=1);
+  if(hit){used.add(hit.id);for(const f of ['co','title','act','addr','city','phone','person','cmail','res','resNote'])if(s[f]&&!hit[f]||f==='co'&&s.co&&hit.src==='email')hit[f]=s[f];}
+  else log.push({...s});
+ }
+ return log;
+}
+const api={mergeSeed,siteOf,titleOf,isPayMail,gigWeeks,pad,ymd,parseDay,dayOnly,weekStart,daysBetween,payDates,benefit,classify,refine,companyOf,keyOf,matchesJob,applyEmails,norm};
 if(typeof module!=='undefined')module.exports=api;else root.UD=api;
 })(this);
